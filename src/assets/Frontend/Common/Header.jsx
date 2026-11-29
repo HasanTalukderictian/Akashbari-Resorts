@@ -54,7 +54,7 @@ const Header = () => {
               </Nav.Link>
 
               <Nav.Link eventKey="about" onClick={() => goToPage("/about")}>
-                ABOUT US
+                ABOUT
               </Nav.Link>
 
               <Nav.Link eventKey="blog" onClick={() => goToPage("/blog")}>

@@ -1,57 +1,63 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import "../css/Gallery.css";
-import { FaSearchPlus, FaChevronLeft, FaChevronRight } from "react-icons/fa";
+import { FaChevronLeft, FaChevronRight, FaTimes } from "react-icons/fa";
 import Header from "./Common/Header";
 import Footer from "./Common/Footer";
 
 const Gallery = () => {
-    const brandColor = '#5e2e10';
+    const brandColor = "#5e2e10";
     const [currentIndex, setCurrentIndex] = useState(null);
     const [images, setImages] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const BASE_URL = import.meta.env.VITE_BASE_URL;
 
-    // ✅ পেজ লোড হলে টপে স্ক্রল করার জন্য
+    // পেজ লোড হলে টপে স্ক্রল
     useEffect(() => {
-        window.scrollTo({
-            top: 0,
-            behavior: 'instant' 
-        });
-    }, []); 
+        window.scrollTo({ top: 0, behavior: "instant" });
+    }, []);
 
-    // 👉 Fetch Gallery Data from API
+    // Fetch Gallery Data
     useEffect(() => {
         const fetchGallery = async () => {
             try {
                 const response = await axios.get(`${BASE_URL}/gallery`);
                 setImages(response.data);
-                setLoading(false);
             } catch (error) {
                 console.error("Error fetching gallery:", error);
+            } finally {
                 setLoading(false);
             }
         };
-
         fetchGallery();
     }, []);
 
-    // 👉 next image logic
-    const nextImage = (e) => {
-        e.stopPropagation();
-        setCurrentIndex((prev) =>
-            prev === images.length - 1 ? 0 : prev + 1
-        );
-    };
+    const nextImage = useCallback((e) => {
+        e?.stopPropagation();
+        setCurrentIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
+    }, [images.length]);
 
-    // 👉 previous image logic
-    const prevImage = (e) => {
-        e.stopPropagation();
-        setCurrentIndex((prev) =>
-            prev === 0 ? images.length - 1 : prev - 1
-        );
-    };
+    const prevImage = useCallback((e) => {
+        e?.stopPropagation();
+        setCurrentIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
+    }, [images.length]);
+
+    // Keyboard navigation + body scroll lock
+    useEffect(() => {
+        if (currentIndex === null) return;
+        const onKey = (e) => {
+            if (e.key === "ArrowRight") nextImage();
+            if (e.key === "ArrowLeft") prevImage();
+            if (e.key === "Escape") setCurrentIndex(null);
+        };
+        document.body.style.overflow = "hidden";
+        window.addEventListener("keydown", onKey);
+        return () => {
+            document.body.style.overflow = "";
+            window.removeEventListener("keydown", onKey);
+        };
+    }, [currentIndex, nextImage, prevImage]);
 
     return (
         <>
@@ -62,9 +68,9 @@ const Gallery = () => {
                     <h2 className="text-center mb-3 section-title" style={{ color: brandColor }}>
                         Our Resort Gallery
                     </h2>
-                    <p className="text-center mb-5" style={{ color: '#555' }}>
+                    <p className="text-center mb-5" style={{ color: "#555" }}>
                         Discover peaceful surroundings, breathtaking views, and relaxing spaces
-                        <br/>
+                        <br />
                         designed to give you the perfect escape from everyday life.
                     </p>
 
@@ -76,22 +82,16 @@ const Gallery = () => {
                             <p className="mt-3">Loading Gallery...</p>
                         </div>
                     ) : (
-                        <div className="row g-4">
+                        <div className="bento-grid">
                             {images.map((item, index) => (
-                                <div className="col-lg-4 col-md-6" key={item.id || index}>
-                                    <div
-                                        className="gallery-item"
-                                        onClick={() => setCurrentIndex(index)}
-                                    >
-                                        <img 
-                                            src={item.image_url} 
-                                            alt={item.title} 
-                                            className="img-fluid" 
-                                            loading="lazy"
-                                        />
-                                        <div className="overlay" style={{ backgroundColor: `${brandColor}CC` }}>
-                                            <FaSearchPlus color="#fff" size={30} />
-                                        </div>
+                                <div
+                                    className="bento-item"
+                                    key={item.id || index}
+                                    onClick={() => setCurrentIndex(index)}
+                                >
+                                    <img src={item.image_url} alt={item.title} loading="lazy" />
+                                    <div className="bento-caption">
+                                        <span>{item.title}</span>
                                     </div>
                                 </div>
                             ))}
@@ -100,75 +100,34 @@ const Gallery = () => {
                 </div>
             </div>
 
-            {/* Lightbox with arrows */}
-            {currentIndex !== null && (
-                <div
-                    onClick={() => setCurrentIndex(null)}
-                    style={{
-                        position: "fixed",
-                        top: 0,
-                        left: 0,
-                        width: "100%",
-                        height: "100%",
-                        background: "rgba(0,0,0,0.9)",
-                        display: "flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        zIndex: 9999,
-                    }}
-                >
-                    <div className="position-relative" style={{ maxWidth: "90%", maxHeight: "90%" }}>
+            {/* Lightbox */}
+            {currentIndex !== null && images[currentIndex] && (
+                <div className="lightbox" onClick={() => setCurrentIndex(null)}>
+                    <div className="lightbox-content" onClick={(e) => e.stopPropagation()}>
                         <img
                             src={images[currentIndex].image_url}
                             alt={images[currentIndex].title}
-                            onClick={(e) => e.stopPropagation()}
-                            style={{
-                                width: "100%",
-                                height: "auto",
-                                maxHeight: "85vh",
-                                borderRadius: "8px",
-                            }}
                         />
-                        <p className="text-center text-white mt-2 fw-bold">
+                        <p className="lightbox-title">
                             {images[currentIndex].title}
+                            <span className="lightbox-count">
+                                {currentIndex + 1} / {images.length}
+                            </span>
                         </p>
                     </div>
 
-                    {/* Left Arrow */}
-                    <button
-                        onClick={prevImage}
-                        style={arrowStyle("left", brandColor)}
-                    >
+                    <button className="lightbox-arrow left" onClick={prevImage} aria-label="Previous">
                         <FaChevronLeft />
                     </button>
-
-                    {/* Right Arrow */}
-                    <button
-                        onClick={nextImage}
-                        style={arrowStyle("right", brandColor)}
-                    >
+                    <button className="lightbox-arrow right" onClick={nextImage} aria-label="Next">
                         <FaChevronRight />
                     </button>
-                    
-                    {/* Close Button */}
-                    <button 
-                        style={{
-                            position: "absolute",
-                            top: "20px",
-                            right: "20px",
-                            background: "none",
-                            border: "none",
-                            color: "white",
-                            fontSize: "30px",
-                            cursor: "pointer",
-                            zIndex: 10000,
-                            transition: "all 0.3s ease"
-                        }}
+                    <button
+                        className="lightbox-close"
                         onClick={() => setCurrentIndex(null)}
-                        onMouseEnter={(e) => e.target.style.color = brandColor}
-                        onMouseLeave={(e) => e.target.style.color = "white"}
+                        aria-label="Close"
                     >
-                        ×
+                        <FaTimes />
                     </button>
                 </div>
             )}
@@ -177,27 +136,5 @@ const Gallery = () => {
         </>
     );
 };
-
-// Arrow style function
-const arrowStyle = (side, brandColor) => ({
-    position: "fixed",
-    top: "50%",
-    [side]: "30px",
-    transform: "translateY(-50%)",
-    background: "rgba(255,255,255,0.2)",
-    border: "none",
-    color: "#fff",
-    fontSize: "30px",
-    padding: "10px",
-    cursor: "pointer",
-    borderRadius: "50%",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "60px",
-    height: "60px",
-    transition: "0.3s",
-    zIndex: 10000
-});
 
 export default Gallery;
