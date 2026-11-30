@@ -1,5 +1,4 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 
 const ProjectView = () => {
@@ -9,6 +8,9 @@ const ProjectView = () => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  // ✅ Animation-এর জন্য section ref
+  const sectionRef = useRef(null);
 
   // Environment variables
   const BASE_URL = import.meta.env.VITE_BASE_URL;
@@ -21,14 +23,14 @@ const ProjectView = () => {
   const getImageUrl = (imagePath) => {
     if (!imagePath) return 'https://via.placeholder.com/600x400?text=No+Image';
     if (imagePath.startsWith('http')) return imagePath;
-    
+
     // Remove backslashes and clean the path
     let cleanPath = imagePath.replace(/\\/g, '/');
     cleanPath = cleanPath.replace(/^\/+/, '');
-    
+
     // Get base URL without /api
     const baseUrl = API_URL.replace('/api', '');
-    
+
     // Return the full URL - images are in storage/achievements folder
     return `${baseUrl}/storage/${cleanPath}`;
   };
@@ -42,11 +44,7 @@ const ProjectView = () => {
           'Accept': 'application/json',
         }
       });
-      
-      console.log('Achievements data:', response.data);
-      console.log('API_URL:', API_URL);
-      console.log('BASE_URL:', BASE_URL);
-      
+
       if (response.data.status === true && response.data.data) {
         setAchievements(response.data.data);
         setError(null);
@@ -66,13 +64,33 @@ const ProjectView = () => {
     fetchAchievements();
   }, [BASE_URL]);
 
-  // Test image URL for debugging
+  // ✅ Scroll reveal animation — প্রতিটা element screen-এ এলে animate হবে
   useEffect(() => {
-    if (achievements.length > 0) {
-      console.log('First image path:', achievements[0].image);
-      console.log('Generated URL:', getImageUrl(achievements[0].image));
+    if (loading || !sectionRef.current) return;
+
+    const items = sectionRef.current.querySelectorAll('.pv-reveal');
+
+    // পুরনো browser হলে সরাসরি দেখিয়ে দাও
+    if (!('IntersectionObserver' in window)) {
+      items.forEach((el) => el.classList.add('is-visible'));
+      return;
     }
-  }, [achievements]);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    items.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [loading, achievements.length]);
 
   // Handle image click
   const handleImageClick = (index) => {
@@ -127,8 +145,8 @@ const ProjectView = () => {
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (!isModalOpen) return;
-      
-      switch(event.key) {
+
+      switch (event.key) {
         case 'Escape':
           closeModal();
           break;
@@ -142,7 +160,7 @@ const ProjectView = () => {
           break;
       }
     };
-    
+
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
@@ -168,7 +186,7 @@ const ProjectView = () => {
         <div className="alert alert-danger" role="alert">
           {error}
         </div>
-        <button 
+        <button
           onClick={() => window.location.reload()}
           className="btn btn-primary mt-3"
           style={{ backgroundColor: brandColor, borderColor: brandColor }}
@@ -193,9 +211,7 @@ const ProjectView = () => {
   // Ensure we have at least 6 images
   const getImageAtIndex = (index) => {
     if (achievements[index]) {
-      const imageUrl = getImageUrl(achievements[index].image);
-      console.log(`Image ${index} URL:`, imageUrl);
-      return imageUrl;
+      return getImageUrl(achievements[index].image);
     }
     // If not enough images, use the first image or placeholder
     const fallbackIndex = index % achievements.length;
@@ -210,34 +226,57 @@ const ProjectView = () => {
     return achievements[fallbackIndex] ? achievements[fallbackIndex].name : 'Achievement';
   };
 
+  // Reusable image (একই design, কম duplicate code)
+  const renderImage = (index) => (
+    <img
+      src={getImageAtIndex(index)}
+      alt={getTitleAtIndex(index)}
+      className="w-100 h-100 rounded custom-fit-img"
+      onClick={() => handleImageClick(index)}
+      style={{ cursor: 'pointer' }}
+      onError={(e) => {
+        console.error('Image failed to load:', e.target.src);
+        e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
+      }}
+    />
+  );
+
   return (
-    <div className="container my-5 project-view-container">
-      <h2 className='display-4  mb-2 text-center' style={{ color: brandColor,   fontFamily: 'serif' }}>
+    <div className="container my-5 project-view-container" ref={sectionRef}>
+      <h2
+        className='display-4 mb-2 text-center pv-reveal pv-fade-down'
+        style={{ color: brandColor, fontFamily: 'serif' }}
+      >
         Our Achievement
       </h2>
-      <p className='text-center' style={{ color: brandColor, opacity: 0.8 }}>
+      <p
+        className='text-center pv-reveal pv-fade-down'
+        style={{ color: brandColor, opacity: 0.8, '--d': '120ms' }}
+      >
         Some of our Customers
       </p>
 
-      {/* Decorative Line */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: '15px',
-        marginBottom: '30px',
-      }}>
-        <span style={{
-          flex: '0 0 60px',
+      {/* Decorative Line (animated) */}
+      <div
+        className="pv-reveal pv-divider"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '15px',
+          marginBottom: '30px',
+          '--d': '200ms',
+        }}
+      >
+        <span className="pv-line" style={{
           height: '2px',
           background: `linear-gradient(90deg, transparent, ${brandColor})`,
         }}></span>
-        <span style={{
+        <span className="pv-star" style={{
           color: brandColor,
           fontSize: '18px',
         }}>✦</span>
-        <span style={{
-          flex: '0 0 60px',
+        <span className="pv-line" style={{
           height: '2px',
           background: `linear-gradient(90deg, ${brandColor}, transparent)`,
         }}></span>
@@ -245,49 +284,19 @@ const ProjectView = () => {
 
       {/* 1st Div/Row: Left 50% Big, Right 50% Two Small */}
       <div className="row g-2 custom-project-row">
-        
-        {/* Left Side: 50% Width (col-md-6) - Big Image */}
-        <div className="col-md-6 big-img-col">
-          <img 
-            src={getImageAtIndex(0)} 
-            alt={getTitleAtIndex(0)} 
-            className="w-100 h-100 rounded custom-fit-img" 
-            onClick={() => handleImageClick(0)}
-            style={{ cursor: 'pointer' }}
-            onError={(e) => {
-              console.error('Image failed to load:', e.target.src);
-              e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
-            }}
-          />
+
+        {/* Left Side: Big Image */}
+        <div className="col-md-6 big-img-col pv-reveal pv-from-left" style={{ '--d': '0ms' }}>
+          {renderImage(0)}
         </div>
-        
-        {/* Right Side: 50% Width, 2 Images Stacked */}
+
+        {/* Right Side: 2 Images Stacked */}
         <div className="col-md-6 stacked-img-col d-flex flex-column justify-content-between gap-2">
-          <div className="small-img-wrapper flex-grow-1">
-            <img 
-              src={getImageAtIndex(1)} 
-              alt={getTitleAtIndex(1)} 
-              className="w-100 h-100 rounded custom-fit-img" 
-              onClick={() => handleImageClick(1)}
-              style={{ cursor: 'pointer' }}
-              onError={(e) => {
-                console.error('Image failed to load:', e.target.src);
-                e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
-              }}
-            />
+          <div className="small-img-wrapper flex-grow-1 pv-reveal pv-from-right" style={{ '--d': '150ms' }}>
+            {renderImage(1)}
           </div>
-          <div className="small-img-wrapper flex-grow-1">
-            <img 
-              src={getImageAtIndex(2)} 
-              alt={getTitleAtIndex(2)} 
-              className="w-100 h-100 rounded custom-fit-img" 
-              onClick={() => handleImageClick(2)}
-              style={{ cursor: 'pointer' }}
-              onError={(e) => {
-                console.error('Image failed to load:', e.target.src);
-                e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
-              }}
-            />
+          <div className="small-img-wrapper flex-grow-1 pv-reveal pv-from-right" style={{ '--d': '300ms' }}>
+            {renderImage(2)}
           </div>
         </div>
 
@@ -295,57 +304,27 @@ const ProjectView = () => {
 
       {/* 2nd Div/Row */}
       <div className="row g-2 mt-2 custom-project-row">
-        
-        {/* Left Side: 50% Width, 2 Images Stacked */}
+
+        {/* Left Side: 2 Images Stacked */}
         <div className="col-md-6 stacked-img-col d-flex flex-column justify-content-between gap-2">
-          <div className="small-img-wrapper flex-grow-1">
-            <img 
-              src={getImageAtIndex(3)} 
-              alt={getTitleAtIndex(3)} 
-              className="w-100 h-100 rounded custom-fit-img" 
-              onClick={() => handleImageClick(3)}
-              style={{ cursor: 'pointer' }}
-              onError={(e) => {
-                console.error('Image failed to load:', e.target.src);
-                e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
-              }}
-            />
+          <div className="small-img-wrapper flex-grow-1 pv-reveal pv-from-left" style={{ '--d': '0ms' }}>
+            {renderImage(3)}
           </div>
-          <div className="small-img-wrapper flex-grow-1">
-            <img 
-              src={getImageAtIndex(4)} 
-              alt={getTitleAtIndex(4)} 
-              className="w-100 h-100 rounded custom-fit-img" 
-              onClick={() => handleImageClick(4)}
-              style={{ cursor: 'pointer' }}
-              onError={(e) => {
-                console.error('Image failed to load:', e.target.src);
-                e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
-              }}
-            />
+          <div className="small-img-wrapper flex-grow-1 pv-reveal pv-from-left" style={{ '--d': '150ms' }}>
+            {renderImage(4)}
           </div>
         </div>
 
-        {/* Right Side: 50% Width (col-md-6) - Big Image */}
-        <div className="col-md-6 big-img-col">
-          <img 
-            src={getImageAtIndex(5)} 
-            alt={getTitleAtIndex(5)} 
-            className="w-100 h-100 rounded custom-fit-img" 
-            onClick={() => handleImageClick(5)}
-            style={{ cursor: 'pointer' }}
-            onError={(e) => {
-              console.error('Image failed to load:', e.target.src);
-              e.target.src = 'https://via.placeholder.com/600x400?text=Image+Not+Found';
-            }}
-          />
+        {/* Right Side: Big Image */}
+        <div className="col-md-6 big-img-col pv-reveal pv-from-right" style={{ '--d': '300ms' }}>
+          {renderImage(5)}
         </div>
 
       </div>
 
       {/* Modal for Full View */}
       {isModalOpen && selectedImage && (
-        <div 
+        <div
           className="image-modal-overlay"
           onClick={closeModal}
           style={{
@@ -363,7 +342,7 @@ const ProjectView = () => {
             animation: 'fadeIn 0.3s ease'
           }}
         >
-          {/* Close Button with Brand Color */}
+          {/* Close Button */}
           <button
             onClick={closeModal}
             style={{
@@ -389,19 +368,19 @@ const ProjectView = () => {
             }}
             onMouseEnter={(e) => {
               e.target.style.backgroundColor = '#7a3d16';
-              e.target.style.transform = 'scale(1.1)';
+              e.target.style.transform = 'scale(1.1) rotate(90deg)';
               e.target.style.boxShadow = '0 6px 25px rgba(94, 46, 16, 0.6)';
             }}
             onMouseLeave={(e) => {
               e.target.style.backgroundColor = brandColor;
-              e.target.style.transform = 'scale(1)';
+              e.target.style.transform = 'scale(1) rotate(0deg)';
               e.target.style.boxShadow = '0 4px 15px rgba(94, 46, 16, 0.4)';
             }}
           >
             ✕
           </button>
 
-          {/* Navigation Arrow - Left with Brand Color */}
+          {/* Navigation Arrow - Left */}
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -443,7 +422,7 @@ const ProjectView = () => {
             ‹
           </button>
 
-          {/* Navigation Arrow - Right with Brand Color */}
+          {/* Navigation Arrow - Right */}
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -506,7 +485,7 @@ const ProjectView = () => {
           </div>
 
           {/* Modal Content */}
-          <div 
+          <div
             className="image-modal-content"
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -518,7 +497,9 @@ const ProjectView = () => {
               alignItems: 'center'
             }}
           >
-            <img 
+            {/* key দেওয়ায় প্রতিবার next/prev-এ animation আবার চলবে */}
+            <img
+              key={`img-${currentIndex}`}
               src={selectedImage.url}
               alt={selectedImage.title}
               style={{
@@ -532,18 +513,22 @@ const ProjectView = () => {
                 e.target.src = 'https://via.placeholder.com/800x600?text=Image+Not+Found';
               }}
             />
-            
+
             {/* Image Title */}
             {selectedImage.title && (
-              <div style={{
-                color: '#fff',
-                padding: '15px 0 0 0',
-                fontSize: '18px',
-                textAlign: 'center',
-                maxWidth: '80%',
-                marginTop: '10px',
-                textShadow: '0 2px 10px rgba(0,0,0,0.5)'
-              }}>
+              <div
+                key={`title-${currentIndex}`}
+                className="pv-modal-title"
+                style={{
+                  color: '#fff',
+                  padding: '15px 0 0 0',
+                  fontSize: '18px',
+                  textAlign: 'center',
+                  maxWidth: '80%',
+                  marginTop: '10px',
+                  textShadow: '0 2px 10px rgba(0,0,0,0.5)'
+                }}
+              >
                 {selectedImage.title}
               </div>
             )}
@@ -551,39 +536,80 @@ const ProjectView = () => {
         </div>
       )}
 
-      {/* CSS Styles with Brand Color and Modal Animation */}
+      {/* CSS Styles */}
       <style>
         {`
           @keyframes fadeIn {
-            from {
-              opacity: 0;
-            }
-            to {
-              opacity: 1;
-            }
+            from { opacity: 0; }
+            to { opacity: 1; }
           }
 
           @keyframes scaleIn {
-            from {
-              transform: scale(0.8);
-              opacity: 0;
-            }
-            to {
-              transform: scale(1);
-              opacity: 1;
-            }
+            from { transform: scale(0.85); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+          }
+
+          @keyframes pvFadeUp {
+            from { transform: translateY(15px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+          }
+
+          @keyframes pvSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+          }
+
+          @keyframes pvPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.55; }
           }
 
           .image-modal-content img {
-            animation: scaleIn 0.3s ease;
+            animation: scaleIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
           }
 
+          .pv-modal-title {
+            animation: pvFadeUp 0.5s ease 0.1s both;
+          }
+
+          /* ============ SCROLL REVEAL ============ */
+          .pv-reveal {
+            opacity: 0;
+            transition:
+              opacity 0.9s ease,
+              transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+            transition-delay: var(--d, 0ms);
+            will-change: opacity, transform;
+          }
+          .pv-fade-down  { transform: translateY(-25px); }
+          .pv-from-left  { transform: translateX(-50px) scale(0.96); }
+          .pv-from-right { transform: translateX(50px) scale(0.96); }
+
+          .pv-reveal.is-visible {
+            opacity: 1;
+            transform: none;
+          }
+
+          /* Decorative line — মাঝখান থেকে বড় হবে */
+          .pv-line {
+            display: block;
+            width: 0;
+            transition: width 1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.4s;
+          }
+          .pv-divider.is-visible .pv-line { width: 60px; }
+
+          .pv-star {
+            display: inline-block;
+            animation: pvSpin 8s linear infinite, pvPulse 2.5s ease-in-out infinite;
+          }
+
+          /* ============ IMAGES ============ */
           .custom-fit-img {
-            object-fit: cover !important; /* CHANGED: contain to cover for full fit */
+            object-fit: cover !important;
             width: 100%;
             height: 100%;
-            transition: transform 0.3s ease;
-            border: none; /* CHANGED: removed border for cleaner collage look */
+            transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.5s ease;
+            border: none;
             box-shadow: none !important;
             background-color: #f5f5f5;
           }
@@ -591,71 +617,54 @@ const ProjectView = () => {
           .big-img-col, .small-img-wrapper {
             overflow: hidden;
             position: relative;
-            border-radius: 8px; /* CHANGED: 12px to 8px for tighter fit */
+            border-radius: 8px;
             box-shadow: none !important;
             background-color: #f5f5f5;
           }
 
-          .custom-fit-img:hover {
-            transform: scale(1.05);
-            box-shadow: none !important;
-          }
-
-          /* Remove any box shadow on hover */
-          .big-img-col:hover,
-          .small-img-wrapper:hover,
           .big-img-col:hover .custom-fit-img,
           .small-img-wrapper:hover .custom-fit-img {
-            box-shadow: none !important;
+            transform: scale(1.08);
+            filter: brightness(0.85);
           }
 
           /* FIXED ROW HEIGHT */
           .custom-project-row {
             height: auto !important;
-            aspect-ratio: 2 / 1; /* Fixes the 2:1 collage ratio */
+            aspect-ratio: 2 / 1;
           }
 
-          .big-img-col {
-            height: 100%;
-          }
-          .stacked-img-col {
-            height: 100%;
-          }
+          .big-img-col { height: 100%; }
+          .stacked-img-col { height: 100%; }
           .small-img-wrapper {
             height: 50%;
             width: 100%;
           }
 
-          /* Hover overlay effect with brand color */
+          /* Hover label — নিচ থেকে উঠে আসবে */
           .big-img-col::after,
           .small-img-wrapper::after {
             content: '🔍 Click to view full size';
             position: absolute;
             top: 50%;
             left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(94, 46, 16, 0.8);
+            transform: translate(-50%, -20%);
+            background: rgba(94, 46, 16, 0.85);
             color: white;
             padding: 8px 16px;
             border-radius: 20px;
             font-size: 12px;
             opacity: 0;
-            transition: opacity 0.3s ease;
+            transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
             pointer-events: none;
             white-space: nowrap;
-            z-index: 2;
+            z-index: 3;
           }
 
           .big-img-col:hover::after,
           .small-img-wrapper:hover::after {
             opacity: 1;
-          }
-
-          /* Image border on hover */
-          .big-img-col:hover .custom-fit-img,
-          .small-img-wrapper:hover .custom-fit-img {
-            border-color: transparent !important; /* No border needed */
-            box-shadow: none !important;
+            transform: translate(-50%, -50%);
           }
 
           /* Modal responsive styles */
@@ -663,7 +672,7 @@ const ProjectView = () => {
             .image-modal-overlay {
               padding: 10px !important;
             }
-            
+
             .image-modal-overlay button {
               width: 40px !important;
               height: 40px !important;
@@ -693,19 +702,25 @@ const ProjectView = () => {
             }
 
             .custom-project-row {
-              aspect-ratio: auto !important; /* FIXED mobile layout */
+              aspect-ratio: auto !important;
               height: auto !important;
             }
-            
-            .big-img-col, 
+
+            .big-img-col,
             .small-img-wrapper {
               height: 280px !important;
               margin-bottom: 8px;
             }
-            
+
             .stacked-img-col {
               height: auto !important;
               gap: 8px !important;
+            }
+
+            /* Mobile-এ পাশ থেকে না এসে নিচ থেকে আসবে */
+            .pv-from-left,
+            .pv-from-right {
+              transform: translateY(40px) scale(0.97);
             }
 
             .pb-md-2, .pt-md-2 {
@@ -728,13 +743,13 @@ const ProjectView = () => {
               padding: 6px 15px !important;
             }
           }
-          
+
           @media (max-width: 480px) {
-            .big-img-col, 
+            .big-img-col,
             .small-img-wrapper {
               height: 220px !important;
             }
-            
+
             h3 {
               font-size: 22px;
             }
@@ -757,12 +772,19 @@ const ProjectView = () => {
               padding: 4px 12px !important;
             }
           }
-          
+
           @media (min-width: 769px) and (max-width: 1024px) {
             .custom-project-row {
               aspect-ratio: auto !important;
               height: 450px;
             }
+          }
+
+          /* Reduce motion setting চালু থাকলে animation বন্ধ */
+          @media (prefers-reduced-motion: reduce) {
+            .pv-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+            .pv-line { width: 60px !important; transition: none !important; }
+            .pv-star { animation: none !important; }
           }
         `}
       </style>
