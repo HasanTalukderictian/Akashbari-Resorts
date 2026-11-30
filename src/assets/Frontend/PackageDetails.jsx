@@ -5,6 +5,31 @@ import Header from './Common/Header';
 import Terms from '../../Backend/Terms';
 import Faqpage from './Faqpage';
 
+// ✅ সবসময় 1,290,000 format (browser locale যাই হোক)
+const formatTk = (value) => {
+    const n = Number(String(value ?? '').replace(/,/g, ''));
+    return Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0';
+};
+
+// ✅ Price list — ছবির মতো: Label বামে, দাম ডানে
+const PriceList = ({ rows, dark = false }) => (
+    <div className={`price-list ${dark ? 'price-list-dark' : ''}`}>
+        {rows.map((row) => (
+            <div className="price-row" key={row.label}>
+                <span className="price-label">{row.label}:</span>
+                <span className="price-value" style={{ color: dark ? row.darkColor : row.color }}>
+                    ৳ {formatTk(row.value)}
+                </span>
+            </div>
+        ))}
+    </div>
+);
+
+const PRICE_COLORS = {
+    orange: { color: '#E67E22', darkColor: '#FFB25B' },
+    green: { color: '#4A9B3F', darkColor: '#8FD98A' },
+};
+
 const PackageDetails = () => {
     const brandColor = '#5e2e10';
     const { id } = useParams();
@@ -265,6 +290,22 @@ const PackageDetails = () => {
 
     // ✅ Offers array (safe fallback)
     const offersList = Array.isArray(packageData.offers) ? packageData.offers : [];
+
+    // ✅ Price rows (ছবির format অনুযায়ী)
+    const hasDiscount = Number(packageData.discount) > 0;
+    const hasInstallment = Number(packageData.installment_value) > 0;
+
+    const priceRows = (isVilla
+        ? [
+            { label: 'Full Payment', value: hasDiscount ? packageData.discount : packageData.price, ...PRICE_COLORS.green },
+            hasInstallment && { label: 'Installment Value', value: packageData.installment_value, ...PRICE_COLORS.green },
+        ]
+        : [
+            { label: 'Share Price', value: packageData.price, ...PRICE_COLORS.orange },
+            hasDiscount && { label: 'Full Payment', value: packageData.discount, ...PRICE_COLORS.green },
+            hasInstallment && { label: 'Installment Value', value: packageData.installment_value, ...PRICE_COLORS.green },
+        ]
+    ).filter(Boolean);
 
     return (
         <div style={{ backgroundColor: '#f8f9fa' }}>
@@ -555,11 +596,9 @@ const PackageDetails = () => {
                 <div className="row g-3 g-md-4 align-items-stretch">
                     {/* ============ LEFT CARD ============ */}
                     <div className="col-12 col-lg-6">
-
-                        
                         <div className="h-100 p-4 p-md-5 text-white rounded-4 shadow-lg d-flex flex-column justify-content-center"
                             style={{ background: `linear-gradient(135deg, ${brandColor} 0%, #3d1f0a 100%)` }}>
-                                 <h6 className="text-uppercase opacity-75 mb-2 mb-md-3" style={{ letterSpacing: '1px', fontSize: '0.8rem' }}>Investment Opportunity</h6>
+                            <h6 className="text-uppercase opacity-75 mb-2 mb-md-3" style={{ letterSpacing: '1px', fontSize: '0.8rem' }}>Investment Opportunity</h6>
 
                             {/* Package name */}
                             <div
@@ -587,50 +626,10 @@ const PackageDetails = () => {
                                 </div>
                             </div>
 
-                           
                             <h1 className="fw-bold mb-3 mb-md-4" style={{ fontSize: 'clamp(1.5rem, 5vw, 2.5rem)' }}>Investment Package</h1>
 
-                            {/* Installment - Always Show */}
-                            <div className="mb-3">
-                                <small className="text-white-50 d-block mb-1">
-                                    Installment Price
-                                </small>
-                                <h4 className="fw-bold" style={{ fontSize: 'clamp(1.2rem, 4vw, 1.8rem)' }}>৳ {parseInt(packageData.price).toLocaleString()}</h4>
-                            </div>
-
-
-                             {/* For VILLA - Hide Discount Price, Show only Full Payment */}
-                            {isVilla ? (
-                                <div className="mb-3">
-                                    <small className="text-white-50 d-block">Full Payment Price</small>
-                                    <h3 className="text-warning mb-0" style={{ fontSize: 'clamp(1.2rem, 4vw, 1.8rem)' }}>
-                                        ৳ {parseInt(packageData.price).toLocaleString()}
-                                    </h3>
-                                </div>
-                            ) : (
-                                <div className="d-flex flex-wrap align-items-center gap-2 gap-md-3 mb-3">
-                                    {packageData.discount > 0 && (
-                                        <div>
-                                            <small className="text-white-50 d-block">Full Payment Price</small>
-                                            <h3 className="text-warning mb-0" style={{ fontSize: 'clamp(1.2rem, 4vw, 1.8rem)' }}>- ৳ {parseInt(packageData.discount).toLocaleString()}</h3>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* ✅ NEW: Installment Value — show only if exists */}
-                            {packageData.installment_value && (
-                                <div className="mb-3">
-                                    <small className="text-white-50 d-block mb-1">
-                                        Installment Value (36 months)
-                                    </small>
-                                    <h4 className="fw-bold" style={{ fontSize: 'clamp(1.1rem, 4vw, 1.6rem)' }}>
-                                        ৳ {parseInt(packageData.installment_value).toLocaleString()}
-                                    </h4>
-                                </div>
-                            )}
-
-                           
+                            {/* ✅ Price list (ছবির format) */}
+                            <PriceList rows={priceRows} dark />
                         </div>
                     </div>
 
@@ -641,34 +640,10 @@ const PackageDetails = () => {
                                 <i className="bi bi-info-circle-fill me-2" style={{ color: brandColor }}></i>
                                 Package Summary
                             </h2>
-                            <div className="row g-2 g-md-3 mb-3 mb-md-4">
 
-                                {/* For VILLA - Show only Full Payment */}
-                                {isVilla ? (
-                                    <div className="col-6">
-                                        <small className="text-muted d-block mb-1">
-                                            <i className="bi bi-tag me-1"></i>Full Payment Price
-                                        </small>
-                                        <h4 className="fw-bold" style={{ fontSize: 'clamp(1rem, 3.5vw, 1.2rem)', color: brandColor }}>
-                                            ৳ {parseInt(packageData.discount || 0).toLocaleString()}
-                                        </h4>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="col-6">
-                                            <small className="text-muted d-block mb-1">
-                                                Installment Price
-                                            </small>
-                                            <h4 className="fw-bold" style={{ fontSize: 'clamp(1rem, 3.5vw, 1.2rem)', color: brandColor }}>৳ {parseInt(packageData.price).toLocaleString()}</h4>
-                                        </div>
-                                        <div className="col-6">
-                                            <small className="text-muted d-block mb-1">
-                                               Full Payment Price
-                                            </small>
-                                            <h4 className="fw-bold" style={{ fontSize: 'clamp(1rem, 3.5vw, 1.2rem)', color: brandColor }}>৳ {parseInt(packageData.discount || 0).toLocaleString()}</h4>
-                                        </div>
-                                    </>
-                                )}
+                            {/* ✅ Price list (ছবির format) */}
+                            <div className="mb-3 mb-md-4">
+                                <PriceList rows={priceRows} />
                             </div>
 
                             <div className="bg-light p-3 p-md-4 rounded-4 mb-3 mb-md-4">
@@ -687,7 +662,7 @@ const PackageDetails = () => {
                                 </div>
                             </div>
 
-                            {/* ✅ REPLACED: Description → Offers */}
+                            {/* Offers */}
                             {offersList.length > 0 ? (
                                 <div className="mb-3 mb-md-4">
                                     <div className="d-flex align-items-center mb-2">
@@ -727,7 +702,7 @@ const PackageDetails = () => {
                             ) : null}
 
                             {/* বাটন দুটো পাশাপাশি */}
-                            <div className="d-flex gap-2">
+                            <div className="d-flex gap-2 mt-auto">
                                 <a
                                     href="tel:01768712230"
                                     className="btn text-white w-50 py-2 py-md-3 rounded-pill fw-bold shadow d-flex align-items-center justify-content-center gap-2"
@@ -827,6 +802,35 @@ const PackageDetails = () => {
                     from { opacity: 0; transform: translateY(30px); }
                     to { opacity: 1; transform: translateY(0); }
                 }
+
+                /* ✅ Price list (ছবির format) */
+                .price-list { display: flex; flex-direction: column; }
+                .price-row {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: baseline;
+                    gap: 16px;
+                    padding: 9px 0;
+                }
+                .price-label {
+                    color: #6c757d;
+                    font-size: clamp(0.9rem, 3vw, 1rem);
+                    font-weight: 500;
+                }
+                .price-value {
+                    font-weight: 700;
+                    font-size: clamp(1rem, 3.5vw, 1.15rem);
+                    white-space: nowrap;
+                    font-variant-numeric: tabular-nums;
+                }
+                .price-list-dark .price-row {
+                    padding: 12px 0;
+                    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+                }
+                .price-list-dark .price-row:last-child { border-bottom: none; }
+                .price-list-dark .price-label { color: rgba(255, 255, 255, 0.75); }
+                .price-list-dark .price-value { font-size: clamp(1.1rem, 4vw, 1.5rem); }
+
                 .modal-overlay {
                     position: fixed; top: 0; left: 0; width: 100%; height: 100%;
                     background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px);

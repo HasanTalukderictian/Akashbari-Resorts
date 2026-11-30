@@ -309,37 +309,7 @@ const PackageGraph = () => {
         )}
 
         {/* Price changes of the year */}
-        <div style={{
-          background: 'white',
-          borderRadius: '16px',
-          padding: '20px 25px',
-          border: '1px solid #e8e8e8',
-          marginBottom: '25px'
-        }}>
-          <h3 style={{ fontSize: '17px', fontWeight: 700, color: brandColor, marginBottom: '12px' }}>
-            📈 Price changes in {year}
-          </h3>
-          {changes.length === 0 ? (
-            <p style={{ color: '#777', fontSize: '13px', margin: 0 }}>No price change in {year}.</p>
-          ) : (
-            <div style={{ display: 'grid', gap: '8px' }}>
-              {changes.map((c, i) => (
-                <div key={i} style={{
-                  display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px',
-                  padding: '10px 14px', borderRadius: '10px', background: '#f8f9fa', fontSize: '13px'
-                }}>
-                  <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: c.color }}></span>
-                  <b style={{ minWidth: '120px' }}>{c.label}</b>
-                  <span style={{ color: '#555', minWidth: '80px' }}>{c.month}</span>
-                  <span>{formatPrice(c.from)} → <b>{formatPrice(c.to)}</b></span>
-                  <span style={{ marginLeft: 'auto', fontWeight: 700, color: c.type === 'up' ? UP_COLOR : DOWN_COLOR }}>
-                    {c.type === 'up' ? '▲ +' : '▼ '}{formatPrice(Math.abs(c.diff))}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        
 
         {/* Investment Tips */}
         <div style={{

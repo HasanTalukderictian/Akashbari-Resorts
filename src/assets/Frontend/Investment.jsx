@@ -69,7 +69,7 @@ const PackageCard = ({ pkg, onInquire, isPopular, soldOut = false }) => (
             <h5 className="package-title">{pkg.title}</h5>
 
             <div className="price-info-list">
-               
+
 
                 <div className="price-row highlight">
                     <span className="price-label">Share Price:</span>
@@ -312,9 +312,8 @@ const Investment = ({ showOnlyBenefits = false }) => {
                                     return (
                                         <div
                                             key={pkg.id || index}
-                                            className={`col-12 col-sm-6 col-lg p-3 text-center category-item ${
-                                                index !== packages.length - 1 ? 'has-border-right' : ''
-                                            }`}
+                                            className={`col-12 col-sm-6 col-lg p-3 text-center category-item ${index !== packages.length - 1 ? 'has-border-right' : ''
+                                                }`}
                                             onMouseEnter={() => openPreview(pkg)}
                                             onClick={() => openPreview(pkg)}
                                             role={isSoldOut ? 'button' : undefined}
@@ -356,58 +355,62 @@ const Investment = ({ showOnlyBenefits = false }) => {
                         )}
 
                         {/* Sold Out Package Popup (আগের Villa popup এর মতো) */}
-                        {previewPkg && (
-                            <div
-                                className="villa-modal-overlay"
-                                onClick={() => setPreviewPkg(null)}
-                                style={{
-                                    position: 'fixed',
-                                    inset: 0,
-                                    background: 'rgba(0, 0, 0, 0.75)',
-                                    zIndex: 9999,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    padding: '20px',
-                                }}
-                            >
-                                <div
-                                    className="villa-modal-content"
-                                    onClick={(e) => e.stopPropagation()}
-                                    style={{ position: 'relative', width: '100%', maxWidth: '320px' }}
-                                >
-                                    {/* X Close Button */}
-                                    <button
-                                        type="button"
-                                        aria-label="Close"
-                                        onClick={() => setPreviewPkg(null)}
-                                        style={{
-                                            position: 'absolute',
-                                            top: '-15px',
-                                            right: '-15px',
-                                            width: '36px',
-                                            height: '36px',
-                                            borderRadius: '50%',
-                                            border: 'none',
-                                            background: '#fff',
-                                            color: '#111',
-                                            fontSize: '24px',
-                                            lineHeight: '1',
-                                            zIndex: 10,
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
-                                        }}
-                                    >
-                                        ×
-                                    </button>
 
-                                    <PackageCard pkg={previewPkg} soldOut onInquire={() => {}} />
-                                </div>
-                            </div>
-                        )}
+
+                        {/*
+{previewPkg && (
+    <div
+        className="villa-modal-overlay"
+        onClick={() => setPreviewPkg(null)}
+        style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+        }}
+    >
+        <div
+            className="villa-modal-content"
+            onClick={(e) => e.stopPropagation()}
+            style={{ position: 'relative', width: '100%', maxWidth: '320px' }}
+        >
+            // X Close Button
+            <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPreviewPkg(null)}
+                style={{
+                    position: 'absolute',
+                    top: '-15px',
+                    right: '-15px',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '50%',
+                    border: 'none',
+                    background: '#fff',
+                    color: '#111',
+                    fontSize: '24px',
+                    lineHeight: '1',
+                    zIndex: 10,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+                }}
+            >
+                ×
+            </button>
+
+            <PackageCard pkg={previewPkg} soldOut onInquire={() => {}} />
+        </div>
+    </div>
+)}
+*/}
 
                         {/* Stats Section */}
                         <div className="stats-wrapper mb-5">
@@ -415,9 +418,8 @@ const Investment = ({ showOnlyBenefits = false }) => {
                                 {statsData.map((stat, index) => (
                                     <div
                                         key={stat.id}
-                                        className={`col-12 col-sm-6 col-md-3 stat-box ${
-                                            index !== statsData.length - 1 ? 'has-stat-border' : ''
-                                        }`}
+                                        className={`col-12 col-sm-6 col-md-3 stat-box ${index !== statsData.length - 1 ? 'has-stat-border' : ''
+                                            }`}
                                     >
                                         {stat.target > 0 ? (
                                             <CountUpItem target={stat.target} suffix={stat.suffix} prefix={stat.prefix} />

@@ -78,7 +78,7 @@ const Header = () => {
               </Nav.Link>
 
               <button className="contact-btn" onClick={() => goToPage("/invest-form")}>
-                Ownership
+                Be a Owner
               </button>
             </Nav>
           </Navbar.Collapse>
