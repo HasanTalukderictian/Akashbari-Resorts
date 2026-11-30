@@ -29,6 +29,7 @@ const PAGE_SECTIONS = {
     investment: ["invest", "package", "owner"],
     benefits: ["owner", "benefitsList", "facility"],
     achievement: ["achievement"],
+    faq: ["faq"],
 };
 
 /**
@@ -36,6 +37,7 @@ const PAGE_SECTIONS = {
  * view = "investment"  → Investment + Packages + Owner (Header এর INVESTMENT)
  * view = "benefits"    → Owner + Benefits + Facility (Header এর BENEFITS)
  * view = "achievement" → Our Achievement (Header এর ACHIEVEMENT)
+ * view = "faq"         → FAQ (Footer এর FAQ)
  */
 const LandingPage = ({ view = "home", investmentOnly = false }) => {
     // পুরোনো route <LandingPage investmentOnly /> ও কাজ করবে
@@ -104,7 +106,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
         return () => { mounted = false; };
     }, []);
 
-    // Investment / Benefits / Achievement page এ ঢুকলে উপর থেকে শুরু
+    // Investment / Benefits / Achievement / FAQ page এ ঢুকলে উপর থেকে শুরু
     useEffect(() => {
         if (isSubPage && !location.state?.scrollTo) {
             window.scrollTo({ top: 0, behavior: "instant" });
@@ -249,10 +251,16 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
                 <Investment data={landingData.investment} showOnlyBenefits />
             </div>
         ),
-        // ✅ Our Achievement — Home page ও Achievement page দুই জায়গাতেই
+        // Our Achievement — Home page ও Achievement page দুই জায়গাতেই
         achievement: (
             <div key="achievement" id="achievement-section" className="lp-anchor">
                 <ProjectView data={landingData.projects} />
+            </div>
+        ),
+        // ✅ FAQ — Home page ও FAQ page দুই জায়গাতেই
+        faq: (
+            <div key="faq" id="faq-section" className="lp-anchor">
+                <Faqpage data={landingData.faqpage} />
             </div>
         ),
     };
@@ -264,7 +272,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
         `}</style>
     );
 
-    // ---------- Investment / Benefits / Achievement page: শুধু নির্দিষ্ট section ----------
+    // ---------- Investment / Benefits / Achievement / FAQ page: শুধু নির্দিষ্ট section ----------
     if (isSubPage) {
         const keys = PAGE_SECTIONS[pageView] || [];
         return (
@@ -300,7 +308,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
             <Video data={landingData.videos} />
             {SECTION.achievement}
             <OngoingView data={landingData.ongoing} />
-            <Faqpage data={landingData.faqpage} />
+            {SECTION.faq}
             <Sister data={landingData.sister} />
             <Testominal data={landingData.testimonials} />
 

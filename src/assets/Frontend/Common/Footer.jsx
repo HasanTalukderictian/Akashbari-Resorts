@@ -11,6 +11,7 @@ const QUICK_LINKS = [
   { label: 'About', to: '/about' },
   { label: 'Gallery', to: '/gallery' },
   { label: 'Career', to: '/career' },
+  { label: 'FAQ', to: '/faq' },
 ];
 
 const SOCIALS = [

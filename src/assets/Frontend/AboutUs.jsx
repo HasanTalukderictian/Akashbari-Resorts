@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Header from './Common/Header';
 import Footer from './Common/Footer';
 import '../css/about.css';
@@ -106,7 +106,7 @@ const getRank = (designation) => {
     return alias ? RANK_MAP.get(alias) : Infinity; // অচেনা পদ → সবার শেষে
 };
 
-// ---------- NEW: Serial অনুযায়ী ক্রম ----------
+// ---------- Serial অনুযায়ী ক্রম ----------
 // 1. Admin থেকে Serial No দেওয়া থাকলে → 1, 2, 3… ক্রমে (সবার আগে)
 // 2. Serial না থাকলে বা একই serial হলে → পদ অনুযায়ী (Manager → Assistant Manager → …)
 const serialOf = (member) => {
@@ -162,6 +162,22 @@ const VALUES = [
     { icon: faEye, title: 'Our Vision', text: "To be Bangladesh's most preferred eco-luxury resort, setting global benchmarks in sustainable hospitality." },
     { icon: faBullseye, title: 'Our Mission', text: 'To provide exceptional hospitality experiences while preserving nature and empowering local communities.' },
     { icon: faStar, title: 'Our Goal', text: 'To expand sustainably across Bangladesh, creating 1000+ jobs and becoming a model for responsible tourism.' }
+];
+
+const FACILITIES = [
+    'Premium Eco Cottages & Suites',
+    'Infinity Swimming Pool',
+    'Multi-Cuisine Fine Dining Restaurant',
+    'Guided Nature Trails & Kids Zone',
+    'Corporate Conference Hall & Event Spaces'
+];
+
+const INVEST_POINTS = [
+    'Become a Property Owner',
+    'Yearly Profit',
+    'Free Membership',
+    'Investment Guideline',
+    'Social Networking'
 ];
 
 // ---------- Leader Card (বাঁয়ে ছবি — পুরো উচ্চতা, ডানে বক্তব্য) ----------
@@ -290,6 +306,9 @@ const AboutUs = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    // ✅ Scroll animation এর জন্য
+    const pageRef = useRef(null);
+
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'instant' });
     }, []);
@@ -327,219 +346,348 @@ const AboutUs = () => {
         return () => controller.abort();
     }, []);
 
+    // ✅ Scroll reveal — element screen এ এলে animate হবে
+    // team load হওয়ার পর নতুন card গুলোও ধরবে
+    useEffect(() => {
+        if (!pageRef.current) return;
+
+        const items = pageRef.current.querySelectorAll('.ab-reveal:not(.is-visible)');
+
+        if (!('IntersectionObserver' in window)) {
+            items.forEach((el) => el.classList.add('is-visible'));
+            return;
+        }
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('is-visible');
+                        observer.unobserve(entry.target);
+                    }
+                });
+            },
+            { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+        );
+
+        items.forEach((el) => observer.observe(el));
+        return () => observer.disconnect();
+    }, [loading, error, teamMembers.length]);
+
     const teamGroups = groupByTeam(teamMembers);
 
     return (
         <>
             <Header />
 
-            {/* Section 1: Banner */}
-            <section className="about-banner text-center d-flex flex-column justify-content-center">
-                <div className="container">
-                    <div className="row">
-                        <div className="col-12 text-white text-center">
-                            <h1 className="banner-title serif mb-3">About Us</h1>
-                            <div className="message-wrapper">
-                                <p className="mb-0" style={{
-                                    fontSize: '1.1rem',
-                                    fontWeight: '300',
-                                    fontStyle: 'italic',
-                                    borderLeft: `3px solid ${brandColor}`,
-                                    borderRight: `3px solid ${brandColor}`,
-                                    display: 'inline-block',
-                                    padding: '0 25px',
-                                    letterSpacing: '0.3px'
-                                }}>
-                                    <FontAwesomeIcon icon={faHeart} className="me-2" style={{ color: brandColor }} />
-                                    Crafting dreams, building futures
-                                    <FontAwesomeIcon icon={faHeart} className="ms-2" style={{ color: brandColor }} />
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Akashbari Hotel & Resort Section */}
-            <section className="akashbari-intro-section py-5" style={{ backgroundColor: '#fcfcfc' }}>
-                <div className="container">
-                    <div className="row align-items-center g-5">
-                        <div className="col-lg-6">
-                            <div className="modern-content">
-                                <div className="section-badge mb-3" style={{ color: brandColor, background: `${brandColor}15` }}>
-                                    WELCOME TO AKASHBARI
-                                </div>
-                                <h2 className="modern-title mb-4">
-                                    Experience Luxury At
-                                    <span style={{ color: brandColor, fontSize: '50px' }}> Akashbari Hotels & Resorts</span>
-                                </h2>
-                                <div className="p-3 mb-4 rounded-3 bg-white shadow-sm" style={{ borderLeft: `4px solid ${brandColor}` }}>
-                                    <p className="mb-2"><strong> Business Type:</strong> Luxury Hospitality & Eco Resort</p>
-                                    <p className="mb-0"><strong> Established Since:</strong> 2023</p>
-                                </div>
-                                <p className="modern-description text-muted mb-4" style={{ fontFamily: 'inherit', fontSize: '1rem', lineHeight: '1.6' }}>
-                                    Akashbari Hotels & Resort is a premier getaway destination blending nature with world-class hospitality.
-                                    Designed for families, couples, and corporate events, we offer a tranquil environment away from the hustle of daily life.
-                                </p>
-                                <h4 className="serif mb-3" style={{ fontSize: '1.3rem', fontWeight: '600', color: brandColor }}>
-                                    Our Premium Facilities:
-                                </h4>
-                                <ul className="list-unstyled mb-4">
-                                    {[
-                                        'Premium Eco Cottages & Suites',
-                                        'Infinity Swimming Pool',
-                                        'Multi-Cuisine Fine Dining Restaurant',
-                                        'Guided Nature Trails & Kids Zone',
-                                        'Corporate Conference Hall & Event Spaces'
-                                    ].map((item) => (
-                                        <li key={item} className="mb-2 text-secondary" style={{ fontSize: '1.05rem' }}>✓ {item}</li>
-                                    ))}
-                                </ul>
-
-                                <h4 className="serif mb-3" style={{ fontSize: '1.3rem', fontWeight: '600', color: brandColor }}>
-                                    We Offer Investment Opportunity:
-                                </h4>
-                                <ul className="list-unstyled mb-4">
-                                    {[
-                                        'Become a Property Owner',
-                                        'Yearly Profit',
-                                        'Free Membership',
-                                        'Investment Guideline',
-                                        'Social Networking'
-                                    ].map((item) => (
-                                        <li key={item} className="mb-2 text-secondary" style={{ fontSize: '1.05rem' }}>✓ {item}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        </div>
-                        <div className="col-lg-6">
-                            <div className="modern-gallery-wrapper">
-                                <div className="main-image-container position-relative overflow-hidden rounded-4 shadow-lg" style={{ border: `2px solid ${brandColor}40` }}>
-                                    <img
-                                        src={king3}
-                                        alt="Akashbari Resort View"
-                                        className="img-fluid w-100"
-                                        style={{ minHeight: '420px', objectFit: 'cover' }}
-                                    />
+            <div ref={pageRef} className="about-page">
+                {/* Section 1: Banner */}
+                <section className="about-banner text-center d-flex flex-column justify-content-center">
+                    <div className="container">
+                        <div className="row">
+                            <div className="col-12 text-white text-center">
+                                <h1 className="banner-title serif mb-3 ab-banner-title">About Us</h1>
+                                <div className="message-wrapper ab-banner-msg">
+                                    <p className="mb-0" style={{
+                                        fontSize: '1.1rem',
+                                        fontWeight: '300',
+                                        fontStyle: 'italic',
+                                        borderLeft: `3px solid ${brandColor}`,
+                                        borderRight: `3px solid ${brandColor}`,
+                                        display: 'inline-block',
+                                        padding: '0 25px',
+                                        letterSpacing: '0.3px'
+                                    }}>
+                                        <FontAwesomeIcon icon={faHeart} className="me-2 ab-heart" style={{ color: brandColor }} />
+                                        Crafting dreams, building futures
+                                        <FontAwesomeIcon icon={faHeart} className="ms-2 ab-heart" style={{ color: brandColor }} />
+                                    </p>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* ========== LEADERSHIP SECTION (Chairman + MD পাশাপাশি) ========== */}
-            <section className="ceo-section py-5" style={{ backgroundColor: '#ffffff' }}>
-                <div className="container">
-                    <div className="text-center mb-5">
-                        <div className="section-badge d-inline-flex align-items-center gap-2 mb-3" style={{
-                            backgroundColor: `${brandColor}15`,
-                            padding: '8px 20px',
-                            borderRadius: '50px',
-                            color: brandColor,
-                            fontSize: '14px',
-                            fontWeight: '600'
-                        }}>
-                            LEADERSHIP CORNER
-                        </div>
-                        <h2 className="modern-title mb-3">
-                            Message from Our
-                            <span style={{ color: brandColor }}> Leaders</span>
-                        </h2>
-                        <p className="text-muted mx-auto" style={{ maxWidth: '600px', fontSize: '1rem' }}>
-                            Meet the visionaries behind Akashbari's success
-                        </p>
-                    </div>
-
-                    {/* Chairman + Managing Director */}
-                    <div className="ld-grid">
-                        {LEADERS.map((leader) => (
-                            <LeaderCard key={leader.key} leader={leader} />
-                        ))}
-                    </div>
-
-                    {/* Vision / Mission / Goal */}
-                    <div className="row g-3 mt-4 pt-2">
-                        {VALUES.map((v) => (
-                            <div className="col-md-4" key={v.title}>
-                                <div className="vm-card text-center p-4 rounded-3 h-100">
-                                    <div className="vm-icon mb-2" style={{ fontSize: '34px', color: brandColor }}>
-                                        <FontAwesomeIcon icon={v.icon} />
+                {/* Akashbari Hotel & Resort Section */}
+                <section className="akashbari-intro-section py-5" style={{ backgroundColor: '#fcfcfc' }}>
+                    <div className="container">
+                        <div className="row align-items-center g-5">
+                            <div className="col-lg-6">
+                                <div className="modern-content">
+                                    <div className="ab-reveal ab-left" style={{ '--d': '0ms' }}>
+                                        <div className="section-badge mb-3" style={{ color: brandColor, background: `${brandColor}15` }}>
+                                            WELCOME TO AKASHBARI
+                                        </div>
                                     </div>
-                                    <h5 className="mb-2" style={{ fontWeight: '700', color: brandColor, fontSize: '1.1rem' }}>{v.title}</h5>
-                                    <p className="small text-muted mb-0" style={{ fontSize: '0.88rem', lineHeight: '1.6' }}>{v.text}</p>
+                                    <h2 className="modern-title mb-4 ab-reveal ab-left" style={{ '--d': '100ms' }}>
+                                        Experience Luxury At
+                                        <span style={{ color: brandColor, fontSize: '50px' }}> Akashbari Hotels & Resorts</span>
+                                    </h2>
+                                    <div
+                                        className="p-3 mb-4 rounded-3 bg-white shadow-sm ab-reveal ab-left"
+                                        style={{ borderLeft: `4px solid ${brandColor}`, '--d': '200ms' }}
+                                    >
+                                        <p className="mb-2"><strong> Business Type:</strong> Luxury Hospitality & Eco Resort</p>
+                                        <p className="mb-0"><strong> Established Since:</strong> 2023</p>
+                                    </div>
+                                    <p
+                                        className="modern-description text-muted mb-4 ab-reveal ab-left"
+                                        style={{ fontFamily: 'inherit', fontSize: '1rem', lineHeight: '1.6', '--d': '300ms' }}
+                                    >
+                                        Akashbari Hotels & Resort is a premier getaway destination blending nature with world-class hospitality.
+                                        Designed for families, couples, and corporate events, we offer a tranquil environment away from the hustle of daily life.
+                                    </p>
+
+                                    <div className="ab-reveal ab-up">
+                                        <h4 className="serif mb-3" style={{ fontSize: '1.3rem', fontWeight: '600', color: brandColor }}>
+                                            Our Premium Facilities:
+                                        </h4>
+                                        <ul className="list-unstyled mb-4">
+                                            {FACILITIES.map((item, i) => (
+                                                <li
+                                                    key={item}
+                                                    className="mb-2 text-secondary ab-li"
+                                                    style={{ fontSize: '1.05rem', '--d': `${150 + i * 90}ms` }}
+                                                >
+                                                    ✓ {item}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+
+                                    <div className="ab-reveal ab-up">
+                                        <h4 className="serif mb-3" style={{ fontSize: '1.3rem', fontWeight: '600', color: brandColor }}>
+                                            We Offer Investment Opportunity:
+                                        </h4>
+                                        <ul className="list-unstyled mb-4">
+                                            {INVEST_POINTS.map((item, i) => (
+                                                <li
+                                                    key={item}
+                                                    className="mb-2 text-secondary ab-li"
+                                                    style={{ fontSize: '1.05rem', '--d': `${150 + i * 90}ms` }}
+                                                >
+                                                    ✓ {item}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
                                 </div>
                             </div>
-                        ))}
+                            <div className="col-lg-6 ab-reveal ab-right" style={{ '--d': '200ms' }}>
+                                <div className="modern-gallery-wrapper">
+                                    <div className="main-image-container position-relative overflow-hidden rounded-4 shadow-lg" style={{ border: `2px solid ${brandColor}40` }}>
+                                        <img
+                                            src={king3}
+                                            alt="Akashbari Resort View"
+                                            className="img-fluid w-100 ab-kenburns"
+                                            style={{ minHeight: '600px', objectFit: 'cover' }}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* ========== TEAM SECTION ========== */}
-            <section className="ag-team-section py-5">
-                <div className="container">
-                    <div className="team-header-modern text-center mb-4">
-                        <div className="section-tag centered" style={{ color: brandColor, background: `${brandColor}15` }}>
-                            MEET OUR EXPERTS
+                {/* ========== LEADERSHIP SECTION (Chairman + MD পাশাপাশি) ========== */}
+                <section className="ceo-section py-5" style={{ backgroundColor: '#ffffff' }}>
+                    <div className="container">
+                        <div className="text-center mb-5 ab-reveal ab-up">
+                            <div className="section-badge d-inline-flex align-items-center gap-2 mb-3" style={{
+                                backgroundColor: `${brandColor}15`,
+                                padding: '8px 20px',
+                                borderRadius: '50px',
+                                color: brandColor,
+                                fontSize: '14px',
+                                fontWeight: '600'
+                            }}>
+                                LEADERSHIP CORNER
+                            </div>
+                            <h2 className="modern-title mb-3">
+                                Message from Our
+                                <span style={{ color: brandColor }}> Leaders</span>
+                            </h2>
+                            <p className="text-muted mx-auto" style={{ maxWidth: '600px', fontSize: '1rem' }}>
+                                Meet the visionaries behind Akashbari's success
+                            </p>
                         </div>
-                        <h2 className="team-title">
-                            The Passionate <span style={{ color: brandColor }}>People Behind</span><br />
-                            Your Perfect Stay
-                        </h2>
-                        <p className="team-subtitle" style={{ fontSize: '0.95rem' }}>
-                            Akashbari is supported by a dedicated team focused on creating a calm, welcoming environment.
-                            From daily operations to guest support, each role contributes to a smooth and thoughtful stay experience.
-                        </p>
+
+                        {/* Chairman + Managing Director */}
+                        <div className="ld-grid">
+                            {LEADERS.map((leader, i) => (
+                                <div
+                                    key={leader.key}
+                                    className={`ld-wrap ab-reveal ${i % 2 === 0 ? 'ab-left' : 'ab-right'}`}
+                                    style={{ '--d': `${i * 150}ms` }}
+                                >
+                                    <LeaderCard leader={leader} />
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Vision / Mission / Goal */}
+                        <div className="row g-3 mt-4 pt-2">
+                            {VALUES.map((v, i) => (
+                                <div
+                                    className="col-md-4 ab-reveal ab-up"
+                                    key={v.title}
+                                    style={{ '--d': `${i * 120}ms` }}
+                                >
+                                    <div className="vm-card text-center p-4 rounded-3 h-100">
+                                        <div className="vm-icon mb-2" style={{ fontSize: '34px', color: brandColor }}>
+                                            <FontAwesomeIcon icon={v.icon} />
+                                        </div>
+                                        <h5
+                                            className="mb-2"
+                                            style={{
+                                                fontWeight: '700',
+                                                color: brandColor,
+                                                fontSize: 'clamp(1.25rem, 2.2vw, 1.45rem)',
+                                                letterSpacing: '0.3px'
+                                            }}
+                                        >
+                                            {v.title}
+                                        </h5>
+                                        <p className="small text-muted mb-0" style={{ fontSize: '0.88rem', lineHeight: '1.6' }}>{v.text}</p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
                     </div>
+                </section>
 
-                    {loading ? (
-                        <div className="text-center py-5">
-                            <div className="spinner-border" role="status" style={{ color: brandColor }}>
-                                <span className="visually-hidden">Loading...</span>
+                {/* ========== TEAM SECTION ========== */}
+                <section className="ag-team-section py-5">
+                    <div className="container">
+                        <div className="team-header-modern text-center mb-4 ab-reveal ab-up">
+                            <div className="section-tag centered" style={{ color: brandColor, background: `${brandColor}15` }}>
+                                MEET OUR EXPERTS
                             </div>
-                            <p className="mt-3 text-muted">Loading team members...</p>
+                            <h2 className="team-title">
+                                The Passionate <span style={{ color: brandColor }}>People Behind</span><br />
+                                Your Perfect Stay
+                            </h2>
+                            <p className="team-subtitle" style={{ fontSize: '0.95rem' }}>
+                                Akashbari is supported by a dedicated team focused on creating a calm, welcoming environment.
+                                From daily operations to guest support, each role contributes to a smooth and thoughtful stay experience.
+                            </p>
                         </div>
-                    ) : error ? (
-                        <div className="text-center py-5">
-                            <p className="text-danger">⚠️ {error}</p>
-                            <button
-                                className="btn mt-3 text-white"
-                                onClick={() => fetchTeamMembers()}
-                                style={{ backgroundColor: brandColor, borderColor: brandColor }}
-                            >
-                                Retry
-                            </button>
-                        </div>
-                    ) : teamMembers.length > 0 ? (
-                        teamGroups.map((group) => (
-                            <div key={group.name} className="ag-group">
-                                <div className="ag-group-head">
-                                    <h3>{group.name}</h3>
-                                    <span className="ag-group-line" />
-                                    <span className="ag-group-count">{group.members.length}</span>
-                                </div>
 
-                                {/* Serial No অনুযায়ী 1, 2, 3… — serial না থাকলে পদ অনুযায়ী (মাঝে ফাঁকা নেই) */}
-                                <div className="ag-grid">
-                                    {sortMembers(group.members).map((member) => (
-                                        <TeamCard key={member.id} member={member} />
-                                    ))}
+                        {loading ? (
+                            <div className="text-center py-5">
+                                <div className="spinner-border" role="status" style={{ color: brandColor }}>
+                                    <span className="visually-hidden">Loading...</span>
                                 </div>
+                                <p className="mt-3 text-muted">Loading team members...</p>
                             </div>
-                        ))
-                    ) : (
-                        <div className="text-center py-5">
-                            <p className="text-muted">No team members found.</p>
-                        </div>
-                    )}
-                </div>
-            </section>
+                        ) : error ? (
+                            <div className="text-center py-5">
+                                <p className="text-danger">⚠️ {error}</p>
+                                <button
+                                    className="btn mt-3 text-white"
+                                    onClick={() => fetchTeamMembers()}
+                                    style={{ backgroundColor: brandColor, borderColor: brandColor }}
+                                >
+                                    Retry
+                                </button>
+                            </div>
+                        ) : teamMembers.length > 0 ? (
+                            teamGroups.map((group) => (
+                                <div key={group.name} className="ag-group">
+                                    <div className="ag-group-head ab-reveal ab-up">
+                                        <h3>{group.name}</h3>
+                                        <span className="ag-group-line" />
+                                        <span className="ag-group-count">{group.members.length}</span>
+                                    </div>
+
+                                    {/* Serial No অনুযায়ী 1, 2, 3… — serial না থাকলে পদ অনুযায়ী */}
+                                    <div className="ag-grid">
+                                        {sortMembers(group.members).map((member, i) => (
+                                            <div
+                                                key={member.id}
+                                                className="ag-wrap ab-reveal ab-up"
+                                                style={{ '--d': `${(i % 3) * 110}ms` }}
+                                            >
+                                                <TeamCard member={member} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            <div className="text-center py-5">
+                                <p className="text-muted">No team members found.</p>
+                            </div>
+                        )}
+                    </div>
+                </section>
+            </div>
 
             <Footer />
 
             <style>{`
+                /* ============ KEYFRAMES ============ */
+                @keyframes abFadeDown {
+                    from { opacity: 0; transform: translateY(-25px); }
+                    to   { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes abFadeUp {
+                    from { opacity: 0; transform: translateY(20px); }
+                    to   { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes abHeartbeat {
+                    0%, 100% { transform: scale(1); }
+                    15%      { transform: scale(1.25); }
+                    30%      { transform: scale(1); }
+                    45%      { transform: scale(1.18); }
+                    60%      { transform: scale(1); }
+                }
+                @keyframes abKenburns {
+                    from { transform: scale(1); }
+                    to   { transform: scale(1.07); }
+                }
+
+                /* ============ BANNER ============ */
+                .ab-banner-title {
+                    animation: abFadeDown 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
+                }
+                .ab-banner-msg {
+                    animation: abFadeUp 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s both;
+                }
+                .ab-heart {
+                    display: inline-block;
+                    animation: abHeartbeat 2.2s ease-in-out 1.2s infinite;
+                }
+
+                /* ============ SCROLL REVEAL ============ */
+                .ab-reveal {
+                    opacity: 0;
+                    transition:
+                        opacity 0.9s ease,
+                        transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+                    transition-delay: var(--d, 0ms);
+                }
+                .ab-up    { transform: translateY(40px); }
+                .ab-left  { transform: translateX(-45px); }
+                .ab-right { transform: translateX(45px); }
+                .ab-reveal.is-visible { opacity: 1; transform: none; }
+
+                /* তালিকার item — একটার পর একটা */
+                .ab-li {
+                    opacity: 0;
+                    transform: translateX(-18px);
+                    transition: opacity 0.5s ease, transform 0.5s ease, color 0.3s ease;
+                    transition-delay: var(--d, 0ms);
+                }
+                .is-visible .ab-li { opacity: 1; transform: none; }
+                .ab-li:hover { color: ${brandColor} !important; }
+
+                /* Intro ছবি — ধীরে zoom in/out */
+                .ab-kenburns {
+                    animation: abKenburns 16s ease-in-out infinite alternate;
+                }
+
                 /* ---------- Vision / Mission / Goal cards ---------- */
-                .ceo-section { animation: fadeIn 0.8s ease-out; }
                 .vm-card {
                     background-color: #fcfcfc;
                     border: 1px solid ${brandColor}30;
@@ -550,6 +698,12 @@ const AboutUs = () => {
                     box-shadow: 0 10px 25px ${brandColor}30;
                     border-color: ${brandColor};
                 }
+                .vm-icon svg {
+                    transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+                }
+                .vm-card:hover .vm-icon svg {
+                    transform: scale(1.15) rotate(-10deg);
+                }
 
                 /* ---------- Leadership cards ---------- */
                 .ld-grid {
@@ -557,6 +711,8 @@ const AboutUs = () => {
                     grid-template-columns: repeat(2, 1fr);
                     gap: 28px;
                 }
+                .ld-wrap { display: flex; }
+                .ld-wrap > .ld-card { flex: 1; }
 
                 /* Card: বাঁয়ে ছবি, ডানে লেখা */
                 .ld-card {
@@ -619,7 +775,11 @@ const AboutUs = () => {
                     line-height: 1.3;
                     text-transform: uppercase;
                     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+                    opacity: 0;
+                    transform: translateY(10px);
+                    transition: opacity 0.6s ease 0.5s, transform 0.6s ease 0.5s;
                 }
+                .is-visible .ld-role-badge { opacity: 1; transform: none; }
 
                 /* লেখার অংশ */
                 .ld-body {
@@ -631,9 +791,12 @@ const AboutUs = () => {
                 .ld-quote-icon {
                     font-size: 20px;
                     color: ${brandColor};
-                    opacity: 0.25;
+                    opacity: 0;
                     margin-bottom: 12px;
+                    transform: translateY(-8px) scale(0.6);
+                    transition: opacity 0.6s ease 0.4s, transform 0.6s ease 0.4s;
                 }
+                .is-visible .ld-quote-icon { opacity: 0.25; transform: none; }
                 .ld-quote {
                     font-size: 0.98rem;
                     line-height: 1.8;
@@ -651,11 +814,13 @@ const AboutUs = () => {
                     border-top: 1px dashed ${brandColor}33;
                 }
                 .ld-sign-line {
-                    width: 32px;
+                    width: 0;
                     height: 2px;
                     background: ${brandColor};
                     flex-shrink: 0;
+                    transition: width 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.6s;
                 }
+                .is-visible .ld-sign-line { width: 32px; }
                 .ld-name {
                     margin: 0;
                     font-family: 'Playfair Display', serif;
@@ -691,7 +856,15 @@ const AboutUs = () => {
                     color: var(--ag-brand);
                     white-space: nowrap;
                 }
-                .ag-group-line { flex: 1; height: 1px; background: ${brandColor}30; }
+                .ag-group-line {
+                    flex: 1;
+                    height: 1px;
+                    background: ${brandColor}30;
+                    transform: scaleX(0);
+                    transform-origin: left center;
+                    transition: transform 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s;
+                }
+                .ag-group-head.is-visible .ag-group-line { transform: scaleX(1); }
                 .ag-group-count {
                     min-width: 26px;
                     height: 26px;
@@ -711,6 +884,8 @@ const AboutUs = () => {
                     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
                     gap: 22px;
                 }
+                .ag-wrap { display: flex; }
+                .ag-wrap > .ag-card { flex: 1; }
 
                 /* Card */
                 .ag-card {
@@ -722,7 +897,6 @@ const AboutUs = () => {
                     background: var(--ag-tint);
                     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
                     transition: transform 0.35s ease, box-shadow 0.35s ease;
-                    animation: agFadeUp 0.5s ease-out backwards;
                 }
                 .ag-card:hover {
                     transform: translateY(-8px);
@@ -832,7 +1006,9 @@ const AboutUs = () => {
                     color: #1d1d1d;
                     line-height: 1.25;
                     margin: 0 0 6px;
+                    transition: color 0.3s ease;
                 }
+                .ag-card:hover .ag-name { color: var(--ag-brand); }
                 .ag-role {
                     display: flex;
                     flex-wrap: wrap;
@@ -865,18 +1041,17 @@ const AboutUs = () => {
                 .ag-contacts a:hover { color: var(--ag-brand); }
                 .ag-email { overflow-wrap: anywhere; }
 
-                @keyframes agFadeUp {
-                    from { opacity: 0; transform: translateY(24px); }
-                    to   { opacity: 1; transform: translateY(0); }
-                }
-                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-
                 /* ---------- Responsive ---------- */
 
                 /* মাঝারি screen: card গুলো একটার নিচে একটা, কিন্তু ভেতরে আগের মতো পাশাপাশি */
                 @media (max-width: 1199px) {
                     .ld-grid { grid-template-columns: 1fr; max-width: 820px; margin: 0 auto; }
                     .ld-card { grid-template-columns: 38% 62%; min-height: 380px; }
+                }
+
+                /* Mobile এ পাশ থেকে না এসে নিচ থেকে আসবে */
+                @media (max-width: 991px) {
+                    .ab-left, .ab-right { transform: translateY(35px); }
                 }
 
                 /* Mobile: ছবি উপরে, লেখা নিচে */
@@ -901,6 +1076,21 @@ const AboutUs = () => {
                 @media (hover: none) {
                     .ag-card:hover,
                     .ld-card:hover { transform: none; }
+                }
+
+                /* Reduce motion setting চালু থাকলে animation বন্ধ */
+                @media (prefers-reduced-motion: reduce) {
+                    .ab-reveal, .ab-li, .ld-role-badge, .ld-quote-icon {
+                        opacity: 1 !important;
+                        transform: none !important;
+                        transition: none !important;
+                    }
+                    .ld-quote-icon { opacity: 0.25 !important; }
+                    .ld-sign-line { width: 32px !important; transition: none !important; }
+                    .ag-group-line { transform: none !important; transition: none !important; }
+                    .ab-banner-title, .ab-banner-msg, .ab-heart, .ab-kenburns {
+                        animation: none !important;
+                    }
                 }
             `}</style>
         </>

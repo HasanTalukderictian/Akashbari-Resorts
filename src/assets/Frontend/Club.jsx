@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Header from './Common/Header';
 import Footer from './Common/Footer';
 import {
@@ -44,12 +44,21 @@ const PLACEHOLDER =
     </svg>`
   );
 
-// Laravel storage path → full URL
-const getImageUrl = (path, fallback = PLACEHOLDER) => {
+// API এর image path → full URL
+// - "uploads/..."  → public/uploads এ রাখা (club info)
+// - "storage/..."  → আগে থেকেই storage path
+// - অন্য সব        → storage/app/public এ রাখা (gallery ইত্যাদি)
+const getImageUrl = (path, fallback = PLACEHOLDER, version) => {
   if (!path) return fallback;
-  if (path.startsWith('http')) return path;
-  const clean = path.replace(/^\/+/, '').replace(/^storage\//, '');
-  return `${STORAGE_BASE}/storage/${clean}`;
+  if (/^https?:\/\//i.test(path)) return path;
+
+  const clean = path.replace(/\\/g, '/').replace(/^\/+/, '');
+  const url = /^(uploads|storage)\//.test(clean)
+    ? `${STORAGE_BASE}/${clean}`
+    : `${STORAGE_BASE}/storage/${clean}`;
+
+  // admin থেকে ছবি বদলালে browser যেন পুরনো cache দেখায় না
+  return version ? `${url}?v=${encodeURIComponent(version)}` : url;
 };
 
 const SERVICES = [
@@ -57,8 +66,7 @@ const SERVICES = [
   { id: 2, title: 'Branded Events', icon: FaMask, text: 'Product launches and brand experiences tailored to your identity.' },
   { id: 3, title: 'Commercial Shoots', icon: FaCamera, text: 'Elegant interiors and scenic spaces for photo and video production.' },
   { id: 4, title: 'Private Parties', icon: FaCocktail, text: 'Exclusive evenings with curated drinks, music and hospitality.' },
-  { id: 5, title: 'Birthday Parties', icon: FaBirthdayCake, text: 'Memorable celebrations planned and hosted with care.' },
-  { id: 6, title: 'VIP Service', icon: MembershipIcon, text: 'Dedicated attention and premium amenities for our members.' },
+  { id: 5, title: 'VIP Service', icon: MembershipIcon, text: 'Dedicated attention and premium amenities for our members.' },
 ];
 
 const Spinner = ({ text }) => (
@@ -69,7 +77,7 @@ const Spinner = ({ text }) => (
 );
 
 const SectionTitle = ({ eyebrow, title, subtitle }) => (
-  <div className="club-section-title">
+  <div className="club-section-title cl-reveal cl-up">
     {eyebrow && <span className="club-eyebrow">{eyebrow}</span>}
     <h2>{title}</h2>
     <span className="club-line" />
@@ -84,6 +92,9 @@ const Club = () => {
   const [error, setError] = useState(null);
   const [galleryImages, setGalleryImages] = useState([]);
   const [galleryLoading, setGalleryLoading] = useState(true);
+
+  // ✅ Scroll animation এর জন্য
+  const pageRef = useRef(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -130,6 +141,33 @@ const Club = () => {
     fetchGallery();
   }, []);
 
+  // ✅ Scroll reveal — element screen এ এলে animate হবে
+  useEffect(() => {
+    if (loading || error || !pageRef.current) return;
+
+    const items = pageRef.current.querySelectorAll('.cl-reveal:not(.is-visible)');
+
+    if (!('IntersectionObserver' in window)) {
+      items.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    items.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [loading, error, galleryLoading, galleryImages.length]);
+
   const clubName = clubInfo?.club_name || 'Akashbari Club';
   const clubPhone = clubInfo?.club_phone;
 
@@ -137,7 +175,7 @@ const Club = () => {
     <>
       <Header />
 
-      <main className="club-page">
+      <main className="club-page" ref={pageRef}>
         {loading ? (
           <Spinner text="Loading club information…" />
         ) : error ? (
@@ -152,15 +190,19 @@ const Club = () => {
               <div className="container">
                 <div className="row align-items-center g-5">
                   <div className="col-lg-6">
-                    <span className="club-eyebrow">Private Members' Lounge</span>
-                    <h1 className="club-hero-title">{clubName}</h1>
-                    <span className="club-line club-line-left" />
+                    <span className="club-eyebrow cl-reveal cl-left" style={{ '--d': '0ms' }}>
+                      Private Members' Lounge
+                    </span>
+                    <h1 className="club-hero-title cl-reveal cl-left" style={{ '--d': '120ms' }}>
+                      {clubName}
+                    </h1>
+                    <span className="club-line club-line-left cl-reveal" style={{ '--d': '240ms' }} />
 
-                    <p className="club-hero-text">
+                    <p className="club-hero-text cl-reveal cl-left" style={{ '--d': '300ms' }}>
                       {clubInfo?.club_history || 'No history available'}
                     </p>
 
-                    <div className="club-hero-actions">
+                    <div className="club-hero-actions cl-reveal cl-left" style={{ '--d': '420ms' }}>
                       <button className="club-btn club-btn-solid" onClick={() => setShowModal(true)}>
                         <MembershipIcon /> Membership
                       </button>
@@ -173,11 +215,16 @@ const Club = () => {
                   </div>
 
                   <div className="col-lg-6">
-                    <div className="club-hero-img">
+                    <div className="club-hero-img cl-reveal cl-right" style={{ '--d': '200ms' }}>
                       <img
-                        src={getImageUrl(clubInfo?.image, FALLBACK_CLUB_IMAGE)}
+                        className="cl-kenburns"
+                        src={getImageUrl(clubInfo?.image, FALLBACK_CLUB_IMAGE, clubInfo?.updated_at)}
                         alt={clubName}
-                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_CLUB_IMAGE; }}
+                        onError={(e) => {
+                          console.error('Club image failed to load:', e.currentTarget.src);
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = FALLBACK_CLUB_IMAGE;
+                        }}
                       />
                     </div>
                   </div>
@@ -195,8 +242,12 @@ const Club = () => {
                 />
 
                 <div className="row g-4">
-                  {SERVICES.map(({ id, title, text, icon: Icon }) => (
-                    <div key={id} className="col-md-6 col-lg-4">
+                  {SERVICES.map(({ id, title, text, icon: Icon }, index) => (
+                    <div
+                      key={id}
+                      className="col-md-6 col-lg-4 cl-reveal cl-up"
+                      style={{ '--d': `${(index % 3) * 120}ms` }}
+                    >
                       <div className="club-service">
                         <div className="club-service-icon"><Icon size={22} /></div>
                         <h5>{title}</h5>
@@ -218,36 +269,38 @@ const Club = () => {
                 ) : galleryImages.length === 0 ? (
                   <p className="text-center" style={{ color: C.muted }}>No facilities images available</p>
                 ) : (
-                  <Swiper
-                    className="club-swiper"
-                    modules={[Autoplay, Navigation, Pagination]}
-                    spaceBetween={20}
-                    slidesPerView={1}
-                    loop={galleryImages.length > 3}
-                    autoplay={{ delay: 3500, disableOnInteraction: false }}
-                    navigation
-                    pagination={{ clickable: true }}
-                    breakpoints={{
-                      768: { slidesPerView: 2 },
-                      1024: { slidesPerView: 3 },
-                    }}
-                  >
-                    {galleryImages.map((image) => (
-                      <SwiperSlide key={image.id}>
-                        <div className="club-facility">
-                          <img
-                            src={getImageUrl(image.image)}
-                            alt={image.title || 'Club Facility'}
-                            loading="lazy"
-                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = PLACEHOLDER; }}
-                          />
-                          <div className="club-facility-caption">
-                            {image.title || 'Club Facility'}
+                  <div className="cl-reveal cl-up" style={{ '--d': '100ms' }}>
+                    <Swiper
+                      className="club-swiper"
+                      modules={[Autoplay, Navigation, Pagination]}
+                      spaceBetween={20}
+                      slidesPerView={1}
+                      loop={galleryImages.length > 3}
+                      autoplay={{ delay: 3500, disableOnInteraction: false }}
+                      navigation
+                      pagination={{ clickable: true }}
+                      breakpoints={{
+                        768: { slidesPerView: 2 },
+                        1024: { slidesPerView: 3 },
+                      }}
+                    >
+                      {galleryImages.map((image) => (
+                        <SwiperSlide key={image.id}>
+                          <div className="club-facility">
+                            <img
+                              src={getImageUrl(image.image, PLACEHOLDER, image.updated_at)}
+                              alt={image.title || 'Club Facility'}
+                              loading="lazy"
+                              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = PLACEHOLDER; }}
+                            />
+                            <div className="club-facility-caption">
+                              {image.title || 'Club Facility'}
+                            </div>
                           </div>
-                        </div>
-                      </SwiperSlide>
-                    ))}
-                  </Swiper>
+                        </SwiperSlide>
+                      ))}
+                    </Swiper>
+                  </div>
                 )}
               </div>
             </section>
@@ -278,13 +331,15 @@ const Club = () => {
 
         <div className="club-modal-body">
           <div className="club-modal-icon"><MembershipIcon size={22} /></div>
-          <span className="club-eyebrow">Coming Soon</span>
-          <h3>{clubName}</h3>
-          <p className="club-modal-sub">Membership</p>
-          <div className="club-modal-year">2027</div>
-          <p className="club-modal-text">Get ready to be part of an exclusive experience!</p>
+          <span className="club-eyebrow cl-modal-item" style={{ '--d': '150ms' }}>Coming Soon</span>
+          <h3 className="cl-modal-item" style={{ '--d': '220ms' }}>{clubName}</h3>
+          <p className="club-modal-sub cl-modal-item" style={{ '--d': '290ms' }}>Membership</p>
+          <div className="club-modal-year cl-modal-item" style={{ '--d': '360ms' }}>2027</div>
+          <p className="club-modal-text cl-modal-item" style={{ '--d': '430ms' }}>
+            Get ready to be part of an exclusive experience!
+          </p>
 
-          <div className="club-modal-actions">
+          <div className="club-modal-actions cl-modal-item" style={{ '--d': '500ms' }}>
             {clubPhone && (
               <a href={`tel:${clubPhone}`} className="club-btn club-btn-solid">
                 <FaPhoneAlt /> Call Us
@@ -305,10 +360,71 @@ const Club = () => {
           color: ${C.ivory};
           font-family: 'Jost', 'Inter', sans-serif;
           min-height: 60vh;
+          overflow-x: hidden;
         }
         .club-page h1, .club-page h2, .club-page h3,
         .club-modal h3 {
           font-family: 'Playfair Display', Georgia, serif;
+        }
+
+        /* ============ ANIMATION ============ */
+        @keyframes club-fade-up {
+          from { opacity: 0; transform: translateY(14px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes club-kenburns {
+          from { transform: scale(1); }
+          to   { transform: scale(1.07); }
+        }
+        @keyframes club-fab-in {
+          from { opacity: 0; transform: translateY(30px) scale(0.9); }
+          to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes club-ring {
+          0%   { transform: scale(1);   opacity: 0.55; }
+          100% { transform: scale(1.35); opacity: 0; }
+        }
+        @keyframes club-pop {
+          0%   { opacity: 0; transform: scale(0.4) rotate(-120deg); }
+          70%  { opacity: 1; transform: scale(1.12) rotate(10deg); }
+          100% { opacity: 1; transform: scale(1) rotate(0); }
+        }
+        @keyframes club-glow {
+          0%, 100% { box-shadow: 0 0 0 rgba(201,161,92,0); }
+          50%      { box-shadow: 0 0 22px rgba(201,161,92,0.45); }
+        }
+
+        /* Scroll reveal */
+        .cl-reveal {
+          opacity: 0;
+          transition:
+            opacity 0.9s ease,
+            transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+          transition-delay: var(--d, 0ms);
+        }
+        .cl-up    { transform: translateY(40px); }
+        .cl-left  { transform: translateX(-40px); }
+        .cl-right { transform: translateX(40px) scale(0.97); }
+        .cl-reveal.is-visible { opacity: 1; transform: none; }
+
+        /* Gold line — মাঝখান/বাম থেকে বড় হবে */
+        .club-page .club-line {
+          width: 0;
+          transition: width 1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s;
+        }
+        .club-page .is-visible .club-line,
+        .club-page .club-line.is-visible { width: 60px; }
+        .club-page .club-line.cl-reveal { opacity: 1; transform: none; }
+
+        /* Hero image — ধীরে zoom in/out */
+        .cl-kenburns {
+          animation: club-kenburns 16s ease-in-out infinite alternate;
+        }
+
+        /* Modal items */
+        .cl-modal-item {
+          animation: club-fade-up 0.5s ease both;
+          animation-delay: var(--d, 0ms);
         }
 
         /* ---------- Shared ---------- */
@@ -342,6 +458,7 @@ const Club = () => {
           cursor: pointer;
           transition: all 0.25s ease;
         }
+        .club-btn:hover { transform: translateY(-2px); }
         .club-btn-solid {
           background: ${C.gold};
           color: ${C.bg};
@@ -350,6 +467,7 @@ const Club = () => {
         .club-btn-solid:hover {
           background: transparent;
           color: ${C.gold};
+          box-shadow: 0 8px 20px -8px rgba(201,161,92,0.5);
         }
         .club-btn-outline {
           background: transparent;
@@ -409,7 +527,7 @@ const Club = () => {
         .club-hero-img img {
           display: block;
           width: 100%;
-          height: 440px;
+          height: 560px;
           object-fit: cover;
         }
 
@@ -459,6 +577,12 @@ const Club = () => {
           background: ${C.goldSoft};
           color: ${C.gold};
           margin-bottom: 18px;
+          transition: background 0.35s ease, color 0.35s ease, transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+        }
+        .club-service:hover .club-service-icon {
+          background: ${C.gold};
+          color: ${C.bg};
+          transform: rotate(-12deg) scale(1.08);
         }
         .club-service h5 {
           font-size: 1.02rem;
@@ -466,7 +590,9 @@ const Club = () => {
           letter-spacing: 0.04em;
           color: ${C.ivory};
           margin-bottom: 8px;
+          transition: color 0.3s ease;
         }
+        .club-service:hover h5 { color: ${C.gold}; }
         .club-service p {
           margin: 0;
           color: ${C.mutedDim};
@@ -482,15 +608,17 @@ const Club = () => {
           border-radius: 14px;
           overflow: hidden;
           border: 1px solid ${C.goldSoft};
+          transition: border-color 0.3s ease;
         }
+        .club-facility:hover { border-color: ${C.goldLine}; }
         .club-facility img {
           width: 100%;
           height: 100%;
           object-fit: cover;
           display: block;
-          transition: transform 0.6s ease;
+          transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
         }
-        .club-facility:hover img { transform: scale(1.05); }
+        .club-facility:hover img { transform: scale(1.06); }
         .club-facility-caption {
           position: absolute;
           left: 0; right: 0; bottom: 0;
@@ -500,14 +628,30 @@ const Club = () => {
           font-family: 'Playfair Display', Georgia, serif;
           font-size: 1rem;
           letter-spacing: 0.04em;
+          transition: padding-bottom 0.4s ease, color 0.3s ease;
+        }
+        .club-facility:hover .club-facility-caption {
+          padding-bottom: 22px;
+          color: ${C.gold};
         }
         .club-swiper .swiper-button-next,
         .club-swiper .swiper-button-prev {
           color: ${C.gold};
           transform: scale(0.7);
+          transition: transform 0.25s ease;
         }
-        .club-swiper .swiper-pagination-bullet { background: ${C.gold}; opacity: 0.35; }
-        .club-swiper .swiper-pagination-bullet-active { opacity: 1; }
+        .club-swiper .swiper-button-next:hover,
+        .club-swiper .swiper-button-prev:hover { transform: scale(0.85); }
+        .club-swiper .swiper-pagination-bullet {
+          background: ${C.gold};
+          opacity: 0.35;
+          transition: width 0.3s ease, opacity 0.3s ease;
+        }
+        .club-swiper .swiper-pagination-bullet-active {
+          opacity: 1;
+          width: 22px;
+          border-radius: 999px;
+        }
 
         /* ---------- Floating button ---------- */
         .club-fab {
@@ -530,6 +674,17 @@ const Club = () => {
           box-shadow: 0 10px 28px rgba(0,0,0,0.45);
           cursor: pointer;
           transition: transform 0.25s ease, box-shadow 0.25s ease;
+          animation: club-fab-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.8s both;
+        }
+        /* হালকা সোনালি ঢেউ */
+        .club-fab::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          border: 2px solid ${C.gold};
+          animation: club-ring 2.4s ease-out 1.6s infinite;
+          pointer-events: none;
         }
         .club-fab:hover {
           transform: translateY(-3px);
@@ -560,10 +715,14 @@ const Club = () => {
           align-items: center;
           justify-content: center;
           cursor: pointer;
-          transition: all 0.2s ease;
+          transition: all 0.3s ease;
           z-index: 1;
         }
-        .club-modal-close:hover { color: ${C.gold}; border-color: ${C.gold}; }
+        .club-modal-close:hover {
+          color: ${C.gold};
+          border-color: ${C.gold};
+          transform: rotate(90deg);
+        }
         .club-modal-body { padding: 48px 32px 36px; text-align: center; }
         .club-modal-icon {
           width: 56px;
@@ -575,6 +734,7 @@ const Club = () => {
           justify-content: center;
           background: ${C.goldSoft};
           color: ${C.gold};
+          animation: club-pop 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
         }
         .club-modal h3 {
           font-size: 2rem;
@@ -593,6 +753,11 @@ const Club = () => {
           font-weight: 700;
           letter-spacing: 0.12em;
         }
+        .club-modal-year.cl-modal-item {
+          animation:
+            club-fade-up 0.5s ease var(--d, 0ms) both,
+            club-glow 2.5s ease-in-out 1s infinite;
+        }
         .club-modal-text { color: ${C.muted}; margin: 18px 0 26px; }
         .club-modal-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 
@@ -601,6 +766,9 @@ const Club = () => {
           .club-hero { padding: 60px 0; }
           .club-hero-img img { height: 340px; }
           .club-section { padding: 64px 0; }
+
+          /* Mobile এ পাশ থেকে না এসে নিচ থেকে আসবে */
+          .cl-left, .cl-right { transform: translateY(30px); }
         }
         @media (max-width: 576px) {
           .club-hero-img img { height: 260px; }
@@ -610,6 +778,14 @@ const Club = () => {
           .club-fab span { display: none; }
           .club-modal-body { padding: 44px 20px 28px; }
           .club-modal h3 { font-size: 1.6rem; }
+        }
+
+        /* Reduce motion setting চালু থাকলে animation বন্ধ */
+        @media (prefers-reduced-motion: reduce) {
+          .cl-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+          .club-page .club-line { width: 60px !important; transition: none !important; }
+          .cl-kenburns, .cl-modal-item, .club-modal-icon, .club-modal-year,
+          .club-fab, .club-fab::before { animation: none !important; }
         }
       `}</style>
     </>

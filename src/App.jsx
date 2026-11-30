@@ -148,6 +148,7 @@ function App() {
         <Route path="/partner" element={<Partner />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/blog-details/:id" element={<BlogDetails />} />
+        <Route path="/faq" element={<LandingPage view="faq" />} />
         <Route path="/write-blog" element={<WriteBlog />} />
         <Route path="/invest-form" element={<InvestmentForm />} />
         <Route path="/club" element={<Club />} />
