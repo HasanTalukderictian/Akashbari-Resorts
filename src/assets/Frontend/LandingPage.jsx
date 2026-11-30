@@ -27,13 +27,15 @@ const API_URL = import.meta.env.VITE_API_BASE_URL;
  */
 const PAGE_SECTIONS = {
     investment: ["invest", "package", "owner"],
-    benefits: ["owner", "benefitsList",  "facility"],
+    benefits: ["owner", "benefitsList", "facility"],
+    achievement: ["achievement"],
 };
 
 /**
- * view = "home"       → পুরো Home page
- * view = "investment" → Investment + Packages + Owner (Header এর INVESTMENT)
- * view = "benefits"   → Welcome + Facility (Header এর BENEFITS)
+ * view = "home"        → পুরো Home page
+ * view = "investment"  → Investment + Packages + Owner (Header এর INVESTMENT)
+ * view = "benefits"    → Owner + Benefits + Facility (Header এর BENEFITS)
+ * view = "achievement" → Our Achievement (Header এর ACHIEVEMENT)
  */
 const LandingPage = ({ view = "home", investmentOnly = false }) => {
     // পুরোনো route <LandingPage investmentOnly /> ও কাজ করবে
@@ -102,7 +104,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
         return () => { mounted = false; };
     }, []);
 
-    // Investment / Benefits page এ ঢুকলে উপর থেকে শুরু
+    // Investment / Benefits / Achievement page এ ঢুকলে উপর থেকে শুরু
     useEffect(() => {
         if (isSubPage && !location.state?.scrollTo) {
             window.scrollTo({ top: 0, behavior: "instant" });
@@ -138,7 +140,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
         setTimeout(() => setIsManualScroll(false), 1500);
     };
 
-       const scrollToBenefitsOnly = () => {
+    const scrollToBenefitsOnly = () => {
         const hasInvestSection = !!document.getElementById("invest-section");
         const benefitsEl = document.getElementById("investment-benefits");
 
@@ -215,7 +217,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
     }
 
     // ---------- সব section এক জায়গায় (design একই, শুধু কোথায় দেখাবে তা বদলায়) ----------
-       const SECTION = {
+    const SECTION = {
         welcome: (
             <div key="welcome" ref={welcomeRef} id="welcome-section" className="lp-anchor">
                 <Welcome data={landingData.welcome} scrollToInvestment={scrollToBenefitsOnly} />
@@ -247,6 +249,12 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
                 <Investment data={landingData.investment} showOnlyBenefits />
             </div>
         ),
+        // ✅ Our Achievement — Home page ও Achievement page দুই জায়গাতেই
+        achievement: (
+            <div key="achievement" id="achievement-section" className="lp-anchor">
+                <ProjectView data={landingData.projects} />
+            </div>
+        ),
     };
 
     const anchorStyle = (
@@ -256,7 +264,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
         `}</style>
     );
 
-    // ---------- Investment / Benefits page: শুধু নির্দিষ্ট section ----------
+    // ---------- Investment / Benefits / Achievement page: শুধু নির্দিষ্ট section ----------
     if (isSubPage) {
         const keys = PAGE_SECTIONS[pageView] || [];
         return (
@@ -290,7 +298,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
             <HappyClient data={landingData.happyClients} />
             {SECTION.facility}
             <Video data={landingData.videos} />
-            <ProjectView data={landingData.projects} />
+            {SECTION.achievement}
             <OngoingView data={landingData.ongoing} />
             <Faqpage data={landingData.faqpage} />
             <Sister data={landingData.sister} />

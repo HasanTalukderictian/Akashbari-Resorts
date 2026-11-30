@@ -49,6 +49,10 @@ const Header = () => {
                 BENEFITS
               </Nav.Link>
 
+                <Nav.Link eventKey="achievement" onClick={() => goToPage("/achievement")}>
+                ACHIEVEMENT
+              </Nav.Link>
+
               <Nav.Link eventKey="gallery" onClick={() => goToPage("/gallery")}>
                 GALLERY
               </Nav.Link>

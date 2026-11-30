@@ -425,9 +425,7 @@ const BlogDetails = () => {
                   </div>
                   <h4 className="serif mb-3" style={{ fontWeight: '700' }}>Book Your Stay</h4>
                   <p className="small mb-4 text-white-50">Check availability and choose the perfect room for your needs.</p>
-                  <button className="btn w-100 fw-bold py-2 rounded-pill" style={{ fontWeight: '600', backgroundColor: '#ffffff', color: brandColor }}>
-                    Book Now <span className="ms-2">→</span>
-                  </button>
+                  
                 </div>
               </div>
 

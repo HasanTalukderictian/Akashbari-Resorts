@@ -154,6 +154,7 @@ function App() {
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/ongoing" element={<OngoingView />} />
         <Route path="/package-details/:id" element={<PackageDetails />} />
+        <Route path="/achievement" element={<LandingPage view="achievement" />} />
         <Route path="/all-events" element={<AllEvents />} />
         <Route path="/event/:id" element={<EventsDetails />} />
 
