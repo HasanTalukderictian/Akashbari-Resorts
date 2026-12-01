@@ -1,401 +1,594 @@
-/* Career.css — "Departure Board" concept, white/paper edition
-   Careers framed as a journey: jobs are flights, each with a gate (location),
-   boarding class (type), and departure time (posted date). Tabular mono
-   numerals do real work here — they're not decoration, they're data. */
+/* =========================================================
+   Career page — Akashbari brand
+   ========================================================= */
 
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-.career-container {
-    --cc-bg: #ffffff;
-    --cc-panel: #ffffff;
-    --cc-panel-raised: #fdfaf6;
-    --cc-ink: #2a1608;
-    --cc-amber: #c9740e;
-    --cc-teal: #0f8a7a;
-    --cc-muted: #7a6b5d;
-    --cc-line: #5e2e10;
-    --cc-line-soft: rgba(94, 46, 16, 0.28);
+.cr-page {
+    --cr-brand: #5e2e10;
+    --cr-brand-dark: #3d1f0a;
+    --cr-brand-soft: #f6eee9;
+    --cr-ink: #2a1608;
+    --cr-muted: #7a6b5d;
+    --cr-line: #eadfd6;
+    --cr-bg: #faf7f4;
+    --cr-radius: 16px;
+    background: var(--cr-bg);
+    font-family: var(--font-body, 'Poppins', sans-serif);
+    color: var(--cr-ink);
     min-height: 100vh;
-    background: var(--cc-bg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem;
-    font-family: 'IBM Plex Sans', sans-serif;
 }
 
-.career-wrapper {
-    max-width: 1200px;
+.cr-container {
     width: 100%;
-    background: var(--cc-panel);
-    border-radius: 0.5rem;
-    border: 1px solid var(--cc-line);
-    box-shadow: 0 20px 50px rgba(94, 46, 16, 0.1);
-    padding: 3rem 4rem;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 20px;
 }
 
 
-/* ===== HEADER SECTION ===== */
+/* ---------- Hero ---------- */
 
-.career-header {
-    text-align: center;
-    margin-bottom: 3rem;
-    padding-bottom: 2.5rem;
-    border-bottom: 1px dashed var(--cc-line-soft);
+.cr-hero {
     position: relative;
+    overflow: hidden;
+    text-align: center;
+    color: #fff;
+    padding: clamp(56px, 8vw, 96px) 0 clamp(80px, 10vw, 120px);
+    background: radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.08) 0, transparent 40%), radial-gradient(circle at 85% 80%, rgba(255, 255, 255, 0.06) 0, transparent 45%), linear-gradient(135deg, var(--cr-brand) 0%, var(--cr-brand-dark) 100%);
 }
 
-.career-header::before {
-    content: "NOW BOARDING";
-    display: inline-block;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.7rem;
+.cr-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
-    letter-spacing: 4px;
-    color: var(--cc-amber);
-    margin-bottom: 1rem;
-}
-
-.career-main-title {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 3rem;
-    font-weight: 700;
-    color: var(--cc-ink);
-    letter-spacing: 6px;
-    margin-bottom: 0.5rem;
+    letter-spacing: 3px;
     text-transform: uppercase;
-    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+    margin-bottom: 14px;
 }
 
-.career-sub-title {
-    font-size: 1.35rem;
-    font-weight: 500;
-    color: var(--cc-teal);
-    margin-top: 0;
+.cr-eyebrow-line {
+    width: 30px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.6);
+}
+
+.cr-hero-title {
+    font-family: var(--font-heading, Georgia, serif);
+    font-size: clamp(2.2rem, 5vw, 3.6rem);
+    font-weight: 600;
+    margin: 0 0 12px;
+    color: #fff;
     letter-spacing: 0.5px;
 }
 
-.career-description {
-    color: var(--cc-muted);
-    font-size: 1rem;
+.cr-hero-text {
     max-width: 560px;
-    margin: 1rem auto 0;
+    margin: 0 auto;
+    font-size: clamp(0.95rem, 1.5vw, 1.08rem);
     line-height: 1.7;
+    opacity: 0.85;
 }
 
-
-/* ===== JOB CARDS GRID ===== */
-
-.career-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.5rem;
+.cr-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 28px;
+    margin-top: 32px;
+    padding: 14px 32px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(6px);
 }
 
-
-/* ===== INDIVIDUAL CARD (styled as a boarding pass) ===== */
-
-.career-card {
-    background: var(--cc-panel-raised);
-    border-radius: 0.75rem;
-    overflow: hidden;
-    border: 1px solid var(--cc-line);
-    transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94), box-shadow 0.3s ease;
+.cr-stat {
     display: flex;
     flex-direction: column;
+    line-height: 1.2;
+}
+
+.cr-stat strong {
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+.cr-stat span {
+    font-size: 0.72rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: 0.8;
+}
+
+.cr-stat-divider {
+    width: 1px;
+    height: 34px;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+
+/* ---------- Body ---------- */
+
+.cr-body {
+    padding-bottom: 80px;
+}
+
+
+/* Toolbar: hero এর উপর একটু উঠে বসে */
+
+.cr-toolbar {
     position: relative;
-}
-
-.career-card:hover {
-    transform: translateY(-6px);
-    box-shadow: 0 16px 34px rgba(94, 46, 16, 0.16);
-}
-
-
-/* Perforated tear-line, like a ticket stub, above the apply button */
-
-.career-card::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 4.15rem;
-    height: 0;
-    border-top: 2px dashed var(--cc-line-soft);
-}
-
-.career-card-content {
-    padding: 1.5rem 1.5rem 1.75rem;
+    z-index: 2;
+    margin-top: -42px;
+    background: #fff;
+    border: 1px solid var(--cr-line);
+    border-radius: var(--cr-radius);
+    box-shadow: 0 18px 40px rgba(94, 46, 16, 0.1);
+    padding: 18px;
     display: flex;
     flex-direction: column;
+    gap: 14px;
+}
+
+.cr-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    height: 50px;
+    border: 1px solid var(--cr-line);
+    border-radius: 12px;
+    background: var(--cr-bg);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cr-search:focus-within {
+    border-color: var(--cr-brand);
+    box-shadow: 0 0 0 3px rgba(94, 46, 16, 0.12);
+    background: #fff;
+}
+
+.cr-search>i {
+    color: var(--cr-muted);
+}
+
+.cr-search input {
     flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 0.95rem;
+    color: var(--cr-ink);
+    min-width: 0;
+}
+
+.cr-search button {
+    border: none;
+    background: transparent;
+    color: var(--cr-muted);
+    cursor: pointer;
+    padding: 4px;
+}
+
+.cr-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.cr-chip {
+    border: 1px solid var(--cr-line);
+    background: #fff;
+    color: var(--cr-ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.cr-chip:hover {
+    border-color: var(--cr-brand);
+    color: var(--cr-brand);
+}
+
+.cr-chip.active {
+    background: var(--cr-brand);
+    border-color: var(--cr-brand);
+    color: #fff;
+}
+
+.cr-count {
+    margin: 22px 0 16px;
+    font-size: 0.88rem;
+    color: var(--cr-muted);
+}
+
+.cr-count strong {
+    color: var(--cr-brand);
 }
 
 
-/* ===== TOP ROW: flight code + category ===== */
+/* ---------- Grid ---------- */
 
-.career-badge-wrapper {
+.cr-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+}
+
+
+/* ---------- Card ---------- */
+
+.cr-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid var(--cr-line);
+    border-radius: var(--cr-radius);
+    padding: 24px;
+    overflow: hidden;
+    transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+    animation: crRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+
+/* উপরের brand দাগ — hover এ ভরে যায় */
+
+.cr-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0;
+    background: var(--cr-brand);
+    transition: width 0.4s ease;
+}
+
+.cr-card:hover {
+    transform: translateY(-6px);
+    border-color: rgba(94, 46, 16, 0.35);
+    box-shadow: 0 20px 40px rgba(94, 46, 16, 0.12);
+}
+
+.cr-card:hover::before {
+    width: 100%;
+}
+
+.cr-card-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 1.1rem;
+    gap: 10px;
+    margin-bottom: 14px;
 }
 
-.career-code {
-    font-family: 'IBM Plex Mono', monospace;
+.cr-pill {
+    display: inline-block;
+    max-width: 75%;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--cr-brand-soft);
+    color: var(--cr-brand);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cr-code {
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--cc-muted);
-    letter-spacing: 1px;
+    color: var(--cr-muted);
     font-variant-numeric: tabular-nums;
 }
 
-.career-badge {
-    display: inline-block;
-    background: rgba(201, 116, 14, 0.1);
-    color: var(--cc-amber);
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.65rem;
+.cr-title {
+    font-family: var(--font-heading, Georgia, serif);
+    font-size: 1.3rem;
     font-weight: 700;
-    padding: 0.3rem 0.75rem;
-    border-radius: 3px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    border: 1px solid rgba(201, 116, 14, 0.35);
+    line-height: 1.3;
+    color: var(--cr-ink);
+    margin: 0 0 10px;
 }
 
-
-/* ===== JOB TITLE ===== */
-
-.career-job-title {
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: var(--cc-ink);
-    margin-bottom: 0.6rem;
-    line-height: 1.35;
-}
-
-
-/* ===== DESCRIPTION ===== */
-
-.career-job-description {
-    color: var(--cc-muted);
-    font-size: 0.875rem;
+.cr-desc {
+    font-size: 0.9rem;
     line-height: 1.65;
-    margin-bottom: 1.25rem;
-    flex: 1;
+    color: var(--cr-muted);
+    margin: 0 0 18px;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
-
-/* ===== DETAILS — styled like a boarding pass info strip ===== */
-
-.career-job-details {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 0.5rem;
-    margin-bottom: 1.5rem;
-    padding: 0.85rem 0;
-    border-top: 1px solid var(--cc-line-soft);
-}
-
-.career-detail-item {
+.cr-meta {
+    list-style: none;
+    padding: 14px 0 0;
+    margin: auto 0 20px;
+    border-top: 1px dashed var(--cr-line);
     display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.75rem;
-    color: var(--cc-ink);
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+
+.cr-meta li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--cr-ink);
     font-weight: 500;
-    margin: 0;
-    font-family: 'IBM Plex Mono', monospace;
 }
 
-.career-detail-item::before {
-    font-family: 'IBM Plex Sans', sans-serif;
-    font-size: 0.6rem;
-    font-weight: 600;
-    color: var(--cc-muted);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.career-detail-item:nth-of-type(1)::before {
-    content: "Gate";
-}
-
-.career-detail-item:nth-of-type(2)::before {
-    content: "Class";
-}
-
-.career-detail-item:nth-of-type(3)::before {
-    content: "Posted";
-}
-
-.career-detail-icon {
-    display: none;
-    /* replaced by the ::before labels above */
+.cr-meta i {
+    color: var(--cr-brand);
+    font-size: 0.9rem;
 }
 
 
-/* ===== APPLY BUTTON (boarding-pass tear-off) ===== */
+/* ---------- Buttons ---------- */
 
-.career-view-btn {
-    background: var(--cc-line);
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 0.8rem;
-    padding: 0.85rem 1.5rem;
-    border: 1px solid var(--cc-line);
-    border-radius: 0.5rem;
-    cursor: pointer;
-    transition: background 0.25s ease, transform 0.15s ease;
-    letter-spacing: 0.8px;
-    width: 100%;
-    text-transform: uppercase;
-    text-align: center;
-    text-decoration: none;
-    display: flex;
+.cr-btn {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    font-family: 'IBM Plex Mono', monospace;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--cr-brand);
+    background: var(--cr-brand);
+    color: #fff !important;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.25s ease, transform 0.15s ease;
 }
 
-.career-view-btn::after {
-    content: "→";
-    transition: transform 0.2s ease;
+.cr-btn i {
+    transition: transform 0.25s ease;
 }
 
-.career-view-btn:hover {
-    background: #7a3c15;
+.cr-btn:hover {
+    background: var(--cr-brand-dark);
 }
 
-.career-view-btn:hover::after {
-    transform: translateX(3px);
+.cr-btn:hover i.bi-arrow-right {
+    transform: translateX(4px);
 }
 
-.career-view-btn:active {
-    transform: scale(0.97);
+.cr-btn:active {
+    transform: scale(0.98);
 }
 
-.career-view-btn:focus-visible {
-    outline: 2px solid var(--cc-teal);
+.cr-btn:focus-visible {
+    outline: 3px solid rgba(94, 46, 16, 0.3);
     outline-offset: 2px;
 }
 
+.cr-btn-inline {
+    width: auto;
+}
 
-/* ===== FOOTER ===== */
+.cr-btn-outline {
+    background: transparent;
+    color: var(--cr-brand) !important;
+}
 
-.career-footer {
-    margin-top: 3rem;
+.cr-btn-outline:hover {
+    background: var(--cr-brand);
+    color: #fff !important;
+}
+
+.cr-btn-light {
+    background: #fff;
+    border-color: #fff;
+    color: var(--cr-brand) !important;
+    white-space: nowrap;
+}
+
+.cr-btn-light:hover {
+    background: var(--cr-brand-soft);
+}
+
+
+/* ---------- States ---------- */
+
+.cr-state {
     text-align: center;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.75rem;
-    color: var(--cc-muted);
-    border-top: 1px dashed var(--cc-line-soft);
-    padding-top: 1.75rem;
-    letter-spacing: 0.5px;
+    padding: 64px 20px;
+    background: #fff;
+    border: 1px dashed var(--cr-line);
+    border-radius: var(--cr-radius);
+    margin-top: 24px;
+}
+
+.cr-state>i {
+    font-size: 2.4rem;
+    color: var(--cr-brand);
+    opacity: 0.6;
+}
+
+.cr-state h3 {
+    font-family: var(--font-heading, Georgia, serif);
+    font-size: 1.4rem;
+    margin: 14px 0 6px;
+}
+
+.cr-state p {
+    color: var(--cr-muted);
+    margin: 0 0 18px;
 }
 
 
-/* ===== LOADING / ERROR STATES ===== */
+/* ---------- Skeleton ---------- */
 
-.loading-spinner,
-.error-message {
-    text-align: center;
-    padding: 3rem 1rem;
-    color: var(--cc-muted, #7a6b5d);
-    font-family: 'IBM Plex Mono', monospace;
+.cr-skeleton {
+    animation: none;
 }
 
-.error-message button {
-    margin-top: 1rem;
-    background: var(--cc-line, #5e2e10);
-    color: #ffffff;
-    border: none;
-    padding: 0.6rem 1.25rem;
-    border-radius: 0.5rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: 'IBM Plex Mono', monospace;
+.cr-sk {
+    border-radius: 8px;
+    background: linear-gradient(90deg, #f1ebe6 25%, #f8f4f1 50%, #f1ebe6 75%);
+    background-size: 200% 100%;
+    animation: crShimmer 1.3s ease-in-out infinite;
+    margin-bottom: 12px;
+}
+
+.cr-sk-pill {
+    width: 90px;
+    height: 22px;
+    border-radius: 999px;
+}
+
+.cr-sk-title {
+    width: 75%;
+    height: 22px;
+}
+
+.cr-sk-line {
+    width: 100%;
+    height: 12px;
+}
+
+.cr-sk-line.short {
+    width: 60%;
+}
+
+.cr-sk-btn {
+    width: 100%;
+    height: 44px;
+    margin: 18px 0 0;
+    border-radius: 10px;
 }
 
 
-/* ===== RESPONSIVE ===== */
+/* ---------- CTA ---------- */
+
+.cr-cta {
+    margin-top: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 32px 36px;
+    border-radius: var(--cr-radius);
+    color: #fff;
+    background: linear-gradient(135deg, var(--cr-brand) 0%, var(--cr-brand-dark) 100%);
+}
+
+.cr-cta h3 {
+    font-family: var(--font-heading, Georgia, serif);
+    font-size: 1.5rem;
+    margin: 0 0 6px;
+    color: #fff;
+}
+
+.cr-cta p {
+    margin: 0;
+    opacity: 0.85;
+    font-size: 0.95rem;
+    max-width: 560px;
+}
+
+
+/* ---------- Animations ---------- */
+
+@keyframes crRise {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes crShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+
+/* ---------- Responsive ---------- */
 
 @media (max-width: 1024px) {
-    .career-wrapper {
-        padding: 2.5rem 2rem;
-    }
-    .career-grid {
-        gap: 1.25rem;
+    .cr-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 768px) {
-    .career-container {
-        padding: 1rem;
-    }
-    .career-wrapper {
-        padding: 2rem 1.5rem;
-        border-radius: 0.5rem;
-    }
-    .career-main-title {
-        font-size: 2.1rem;
-        letter-spacing: 3px;
-    }
-    .career-sub-title {
-        font-size: 1.15rem;
-    }
-    .career-description {
-        font-size: 0.9rem;
-        padding: 0 0.5rem;
-    }
-    .career-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 1.1rem;
-    }
-    .career-card-content {
-        padding: 1.35rem;
-    }
-    .career-job-title {
-        font-size: 1.05rem;
-    }
-}
-
-@media (max-width: 480px) {
-    .career-wrapper {
-        padding: 1.5rem 1rem;
-    }
-    .career-grid {
+@media (max-width: 640px) {
+    .cr-grid {
         grid-template-columns: 1fr;
-        gap: 1.1rem;
+        gap: 16px;
     }
-    .career-main-title {
-        font-size: 1.7rem;
-        letter-spacing: 2px;
+    .cr-toolbar {
+        margin-top: -32px;
+        padding: 14px;
     }
-    .career-sub-title {
-        font-size: 1rem;
+    .cr-chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: none;
     }
-    .career-header {
-        margin-bottom: 2rem;
+    .cr-chips::-webkit-scrollbar {
+        display: none;
     }
-    .career-job-details {
-        grid-template-columns: 1fr 1fr;
-        row-gap: 0.75rem;
+    .cr-chip {
+        flex-shrink: 0;
     }
-    .career-view-btn {
-        font-size: 0.75rem;
-        padding: 0.75rem 1rem;
+    .cr-stats {
+        gap: 18px;
+        padding: 12px 22px;
+    }
+    .cr-stat strong {
+        font-size: 1.3rem;
+    }
+    .cr-card {
+        padding: 20px;
+    }
+    .cr-cta {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 26px 22px;
+    }
+    .cr-cta .cr-btn {
+        width: 100%;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .career-card,
-    .career-view-btn,
-    .career-view-btn::after {
-        transition: none;
+    .cr-card,
+    .cr-sk {
+        animation: none !important;
     }
-    .career-card:hover {
+    .cr-card,
+    .cr-card::before,
+    .cr-btn {
+        transition: none !important;
+    }
+    .cr-card:hover {
         transform: none;
     }
 }

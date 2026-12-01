@@ -5,13 +5,26 @@ import { FaChevronLeft, FaChevronRight, FaTimes } from "react-icons/fa";
 import Header from "./Common/Header";
 import Footer from "./Common/Footer";
 
+// ছবি না এলে এটা দেখাবে
+const BROKEN_IMG =
+    "data:image/svg+xml;charset=UTF-8," +
+    encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+            <rect width="100%" height="100%" fill="#e9e6e1"/>
+            <text x="50%" y="50%" fill="#8a7d70" font-family="sans-serif" font-size="16"
+              text-anchor="middle" dominant-baseline="middle">Image unavailable</text>
+        </svg>`
+    );
+
+// প্রথম কয়টা ছবি সাথে সাথে load হবে (page খুললেই screen এ থাকে)
+const EAGER_COUNT = 6;
+
 const Gallery = () => {
     const brandColor = "#5e2e10";
     const [currentIndex, setCurrentIndex] = useState(null);
     const [direction, setDirection] = useState(0); // 1 = next, -1 = prev, 0 = প্রথমবার খোলা
     const [images, setImages] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [loaded, setLoaded] = useState({}); // কোন ছবি load হয়েছে
 
     const pageRef = useRef(null);
     const touchStartX = useRef(null);
@@ -28,7 +41,13 @@ const Gallery = () => {
         const fetchGallery = async () => {
             try {
                 const response = await axios.get(`${BASE_URL}/gallery`);
-                setImages(response.data);
+                // [...] অথবা { data: [...] } দুটোই সামলায়
+                const list = Array.isArray(response.data)
+                    ? response.data
+                    : Array.isArray(response.data?.data)
+                        ? response.data.data
+                        : [];
+                setImages(list);
             } catch (error) {
                 console.error("Error fetching gallery:", error);
             } finally {
@@ -111,6 +130,12 @@ const Gallery = () => {
         touchStartX.current = null;
     };
 
+    // ছবি না এলে placeholder (একবারই, যাতে loop না হয়)
+    const handleImgError = (e) => {
+        e.currentTarget.onerror = null;
+        e.currentTarget.src = BROKEN_IMG;
+    };
+
     const slideClass =
         direction === 1 ? "lb-from-right" : direction === -1 ? "lb-from-left" : "lb-zoom-in";
 
@@ -142,11 +167,13 @@ const Gallery = () => {
                             </div>
                             <p className="mt-3">Loading Gallery...</p>
                         </div>
+                    ) : images.length === 0 ? (
+                        <p className="text-center text-muted py-5">No images found.</p>
                     ) : (
                         <div className="bento-grid">
                             {images.map((item, index) => (
                                 <div
-                                    className={`bento-item gl-reveal gl-pop ${loaded[index] ? "is-loaded" : ""}`}
+                                    className="bento-item gl-reveal gl-pop"
                                     key={item.id || index}
                                     onClick={() => openImage(index)}
                                     style={{ "--d": `${(index % 5) * 90}ms` }}
@@ -154,8 +181,9 @@ const Gallery = () => {
                                     <img
                                         src={item.image_url}
                                         alt={item.title}
-                                        loading="lazy"
-                                        onLoad={() => setLoaded((prev) => ({ ...prev, [index]: true }))}
+                                        loading={index < EAGER_COUNT ? "eager" : "lazy"}
+                                        decoding="async"
+                                        onError={handleImgError}
                                     />
                                     <div className="bento-caption">
                                         <span>{item.title}</span>
@@ -182,6 +210,7 @@ const Gallery = () => {
                             className={slideClass}
                             src={images[currentIndex].image_url}
                             alt={images[currentIndex].title}
+                            onError={handleImgError}
                         />
                         <p className="lightbox-title lb-text" key={`title-${currentIndex}`}>
                             {images[currentIndex].title}
@@ -227,6 +256,10 @@ const Gallery = () => {
                     from { opacity: 0; transform: translateY(12px); }
                     to   { opacity: 1; transform: translateY(0); }
                 }
+                @keyframes glPulse {
+                    0%, 100% { background-color: #ebe7e1; }
+                    50%      { background-color: #ddd7cf; }
+                }
 
                 /* ============ SCROLL REVEAL ============ */
                 .gl-reveal {
@@ -248,15 +281,10 @@ const Gallery = () => {
                 .gl-title.is-visible::after { width: 80px !important; }
 
                 /* ============ BENTO ITEMS ============ */
+                /* ছবি আসার আগ পর্যন্ত হালকা ধূসর pulse (ছবি এলে ঢেকে যায়) */
                 .bento-item {
-                    background: #e9e6e1;
+                    animation: glPulse 1.6s ease-in-out infinite;
                 }
-                /* ছবি load হলে fade হয়ে আসবে */
-                .bento-item img {
-                    opacity: 0;
-                    transition: opacity 0.6s ease, transform 0.6s ease !important;
-                }
-                .bento-item.is-loaded img { opacity: 1; }
 
                 /* Caption — hover এ একটু উপরে উঠবে + নিচে ছোট line */
                 .bento-caption span {
@@ -303,7 +331,7 @@ const Gallery = () => {
                         transition: none !important;
                     }
                     .gl-title::after { width: 80px !important; transition: none !important; }
-                    .bento-item img { opacity: 1 !important; }
+                    .bento-item,
                     .lightbox-content img,
                     .lb-text { animation: none !important; }
                 }

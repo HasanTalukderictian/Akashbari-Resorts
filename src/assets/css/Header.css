@@ -170,3 +170,84 @@
 .navbar-nav .dropdown-menu {
     border-radius: 0 !important;
 }
+
+
+/* =========================================================
+   Header — logo বাঁয়ে, menu একদম মাঝখানে, button ডানে
+   ========================================================= */
+
+.sticky-header .header-navbar {
+    position: relative;
+}
+
+
+/* Menu item গুলোর মাঝের ফাঁকা */
+
+.sticky-header .menu {
+    gap: 2px;
+}
+
+.sticky-header .menu .nav-link {
+    padding: 8px 12px !important;
+    margin: 0 !important;
+    white-space: nowrap;
+}
+
+
+/* Button ডানে */
+
+.sticky-header .header-actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.sticky-header .header-actions .contact-btn {
+    margin: 0 !important;
+    white-space: nowrap;
+}
+
+
+/* বড় screen (1200px+): menu পুরো header এর ঠিক মাঝখানে */
+
+@media (min-width: 1200px) {
+    .sticky-header .menu-center {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0 !important;
+    }
+    .sticky-header .header-actions {
+        margin-left: auto;
+    }
+}
+
+
+/* ছোট laptop (992px – 1199px): logo আর button এর মাঝখানে, কম ফাঁকা */
+
+@media (min-width: 992px) and (max-width: 1199px) {
+    .sticky-header .menu .nav-link {
+        padding: 8px 8px !important;
+        letter-spacing: 0.3px;
+    }
+    .sticky-header .header-actions {
+        margin-left: 8px;
+    }
+}
+
+
+/* Mobile menu (খোলা অবস্থায়) */
+
+@media (max-width: 991px) {
+    .sticky-header .menu {
+        gap: 0;
+        align-items: stretch !important;
+    }
+    .sticky-header .menu .nav-link {
+        padding: 10px 4px !important;
+    }
+    .sticky-header .header-actions {
+        padding: 10px 0 6px;
+    }
+}

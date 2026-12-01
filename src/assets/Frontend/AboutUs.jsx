@@ -1092,7 +1092,109 @@ const AboutUs = () => {
                         animation: none !important;
                     }
                 }
-            `}</style>
+
+
+
+                                /* =========================================================
+                   Leadership — সব screen এ fit
+                   বড় monitor: দুটো card পাশাপাশি (পুরো width)
+                   Laptop: এক লাইনে একটা card, ছবি + লেখা পাশাপাশি
+                   Mobile: ছবি উপরে, লেখা নিচে
+                   ========================================================= */
+
+                /* Laptop / Desktop (default) — container এর পুরো width */
+                .ld-grid {
+                    grid-template-columns: 1fr;
+                    max-width: none;
+                    margin: 0;
+                    gap: clamp(20px, 2.5vw, 36px);
+                }
+                .ld-card {
+                    grid-template-columns: 40% 60%;
+                    min-height: clamp(380px, 32vw, 460px);
+                }
+                .ld-body {
+                    padding: clamp(28px, 3.5vw, 52px) clamp(24px, 4vw, 60px);
+                    justify-content: center;
+                }
+                .ld-quote {
+                    font-size: clamp(0.98rem, 0.9rem + 0.3vw, 1.12rem);
+                    line-height: 1.9;
+                    max-width: 68ch;   /* খুব লম্বা লাইন হলে পড়তে কষ্ট হয় */
+                }
+                .ld-name { font-size: clamp(1.2rem, 1rem + 0.5vw, 1.45rem); }
+
+                /* দ্বিতীয় card (MD): লেখা বাঁয়ে, ছবি ডানে */
+                .ld-wrap:nth-child(even) .ld-card { grid-template-columns: 60% 40%; }
+                .ld-wrap:nth-child(even) .ld-photo { order: 2; }
+                .ld-wrap:nth-child(even) .ld-body {
+                    border-left: none;
+                    border-right: 4px solid ${brandColor};
+                }
+                .ld-wrap:nth-child(even) .ld-role-badge {
+                    left: auto;
+                    right: 16px;
+                }
+
+                /* বড় monitor (1400px+) — section চওড়া, দুটো card পাশাপাশি */
+                @media (min-width: 1400px) {
+                    .ceo-section > .container {
+                        max-width: min(1760px, 94vw);
+                    }
+                    .ld-grid {
+                        grid-template-columns: repeat(2, 1fr);
+                    }
+                    .ld-card {
+                        grid-template-columns: 42% 58%;
+                        min-height: 460px;
+                    }
+                    .ld-wrap:nth-child(even) .ld-card {
+                        grid-template-columns: 58% 42%;
+                    }
+                    .ld-body {
+                        padding: 40px 40px 36px;
+                    }
+                }
+
+                /* খুব বড় monitor (1920px+) */
+                @media (min-width: 1920px) {
+                    .ld-card { min-height: 520px; }
+                    .ld-body { padding: 52px 56px 46px; }
+                }
+
+                /* Tablet */
+                @media (max-width: 991px) {
+                    .ld-card { grid-template-columns: 42% 58%; min-height: 360px; }
+                    .ld-wrap:nth-child(even) .ld-card { grid-template-columns: 58% 42%; }
+                    .ld-quote { line-height: 1.8; }
+                }
+
+                /* Mobile: ছবি উপরে, লেখা নিচে (দুই card এই একই রকম) */
+                @media (max-width: 576px) {
+                    .ld-card,
+                    .ld-wrap:nth-child(even) .ld-card {
+                        grid-template-columns: 1fr;
+                        min-height: 0;
+                    }
+                    .ld-photo { height: 360px; }
+                    .ld-wrap:nth-child(even) .ld-photo { order: 0; }
+                    .ld-body,
+                    .ld-wrap:nth-child(even) .ld-body {
+                        padding: 24px 20px 22px;
+                        border-left: none;
+                        border-right: none;
+                        border-top: 4px solid ${brandColor};
+                    }
+                    .ld-wrap:nth-child(even) .ld-role-badge {
+                        left: 16px;
+                        right: auto;
+                    }
+                }
+            `}
+            
+              
+            
+            </style>
         </>
     );
 };
