@@ -27,18 +27,22 @@ const PLACEHOLDER_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000
 
 // প্রতিবার নতুন object (shared array mutate হওয়ার bug এড়াতে)
 const createEmptyBlog = () => ({
-    title: '', author: '', category: '', excerpt: '', status: 'Draft',
+    title: '', author: '', author_email: '', category: '', excerpt: '', status: 'Draft',
     introduction: '', conclusion: '', sections: [{ title: '', content: '' }]
 });
 
 const getAuthHeaders = () => ({
     Authorization: `Bearer ${localStorage.getItem('token')}`,
-    Role: localStorage.getItem('Role') || 'admin'
+    Role: localStorage.getItem('Role') || 'admin',
+    Accept: 'application/json'
 });
 const getMultipartHeaders = () => ({ ...getAuthHeaders(), 'Content-Type': 'multipart/form-data' });
 
 // Blog এর ছবি: storage/blogs/...
 const getImageUrl = (imagePath) => storageUrl(imagePath, 'blogs');
+
+// Email খালি থাকলে ঠিক আছে (optional), দিলে সঠিক format হতে হবে
+const isValidEmail = (email) => !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim());
 
 const parseSections = (raw) => {
     try {
@@ -120,6 +124,8 @@ const BlogForm = ({ theme, fieldStyle, blog, setBlog, imagePreview, onImageChang
 
     const textareaStyle = (minHeight) => ({ ...fieldStyle, minHeight, resize: 'vertical', lineHeight: 1.6 });
 
+    const emailInvalid = blog.author_email && !isValidEmail(blog.author_email);
+
     return (
         <div className="row g-3">
             <div className="col-12">
@@ -155,6 +161,25 @@ const BlogForm = ({ theme, fieldStyle, blog, setBlog, imagePreview, onImageChang
                 <Label theme={theme} required>Author</Label>
                 <input className="form-control" style={fieldStyle} maxLength={100} value={blog.author} onChange={(e) => setField('author', e.target.value)} required disabled={loading} />
             </div>
+
+            {/* NEW: Author Email */}
+            <div className="col-md-6">
+                <Label theme={theme} hint="Not shown on website">Author Email</Label>
+                <input
+                    type="email"
+                    className="form-control"
+                    style={{ ...fieldStyle, ...(emailInvalid ? { borderColor: '#b42318' } : {}) }}
+                    maxLength={255}
+                    placeholder="author@example.com"
+                    value={blog.author_email || ''}
+                    onChange={(e) => setField('author_email', e.target.value)}
+                    disabled={loading}
+                />
+                {emailInvalid && (
+                    <small style={{ color: '#b42318', fontSize: '12px' }}>Please enter a valid email address</small>
+                )}
+            </div>
+
             <div className="col-md-6">
                 <Label theme={theme} required>Category</Label>
                 <select className="form-select" style={fieldStyle} value={blog.category} onChange={(e) => setField('category', e.target.value)} required disabled={loading}>
@@ -333,7 +358,7 @@ const BlogSection = ({ theme: propsTheme }) => {
     const q = searchTerm.trim().toLowerCase();
     const filteredBlogs = blogs.filter((b) => {
         const matchesStatus = statusFilter === 'All' || b.status === statusFilter;
-        const matchesSearch = !q || [b.title, b.author, b.category].some((f) => f?.toLowerCase().includes(q));
+        const matchesSearch = !q || [b.title, b.author, b.author_email, b.category].some((f) => f?.toLowerCase().includes(q));
         return matchesStatus && matchesSearch;
     });
     const totalPages = Math.ceil(filteredBlogs.length / ITEMS_PER_PAGE);
@@ -363,9 +388,14 @@ const BlogSection = ({ theme: propsTheme }) => {
     const openEditModal = (blog) => {
         setEditingBlog(blog);
         setEditBlog({
-            title: blog.title || '', author: blog.author || '', category: blog.category || '',
-            excerpt: blog.excerpt || '', status: blog.status || 'Draft',
-            introduction: blog.introduction || '', conclusion: blog.conclusion || '',
+            title: blog.title || '',
+            author: blog.author || '',
+            author_email: blog.author_email || '',
+            category: blog.category || '',
+            excerpt: blog.excerpt || '',
+            status: blog.status || 'Draft',
+            introduction: blog.introduction || '',
+            conclusion: blog.conclusion || '',
             sections: parseSections(blog.sections)
         });
         setImagePreview(getImageUrl(blog.image));
@@ -416,6 +446,7 @@ const BlogSection = ({ theme: propsTheme }) => {
         e.preventDefault();
         if (!checkAuth()) return;
         if (!isValid(newBlog)) return showToast('Please fill in all required fields!', 'error');
+        if (!isValidEmail(newBlog.author_email)) return showToast('Please enter a valid email address', 'error');
 
         setLoading(true);
         try {
@@ -438,6 +469,7 @@ const BlogSection = ({ theme: propsTheme }) => {
         e.preventDefault();
         if (!checkAuth()) return;
         if (!isValid(editBlog)) return showToast('Please fill in all required fields!', 'error');
+        if (!isValidEmail(editBlog.author_email)) return showToast('Please enter a valid email address', 'error');
 
         setLoading(true);
         try {
@@ -561,7 +593,7 @@ const BlogSection = ({ theme: propsTheme }) => {
                                 <div className="d-flex gap-2 flex-wrap">
                                     <input
                                         type="text"
-                                        placeholder="Search by title, author, or category..."
+                                        placeholder="Search by title, author, email or category..."
                                         value={searchTerm}
                                         onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                                         style={{ ...fieldStyle, width: '300px', maxWidth: '100%' }}
@@ -595,9 +627,14 @@ const BlogSection = ({ theme: propsTheme }) => {
                                                     <img src={getFinalImageUrl(blog)} alt={blog.title} loading="lazy" onError={() => setImageErrors((prev) => ({ ...prev, [blog.id]: true }))} style={{ width: '100%', height: '140px', objectFit: 'cover' }} />
                                                     <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                                                         <h3 style={{ fontSize: '17px', fontWeight: 700, color: theme.text, marginBottom: '8px' }}>{blog.title}</h3>
-                                                        <div style={{ fontSize: '12px', color: theme.textLight, marginBottom: '10px' }}>
+                                                        <div style={{ fontSize: '12px', color: theme.textLight, marginBottom: blog.author_email ? '2px' : '10px' }}>
                                                             {blog.author} • {blog.created_at?.split('T')[0]} • {(Number(blog.views) || 0).toLocaleString()} views
                                                         </div>
+                                                        {blog.author_email && (
+                                                            <div style={{ fontSize: '11px', color: theme.textLight, marginBottom: '10px', overflowWrap: 'anywhere' }}>
+                                                                <i className="bi bi-envelope me-1"></i>{blog.author_email}
+                                                            </div>
+                                                        )}
                                                         <div className="d-flex gap-2 flex-wrap mb-2">
                                                             {blog.category && (
                                                                 <span style={{ border: `1px solid ${theme.border}`, color: theme.textLight, padding: '3px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>{blog.category}</span>
@@ -726,6 +763,11 @@ const BlogSection = ({ theme: propsTheme }) => {
                     <div className="d-flex flex-wrap gap-3 mb-3 pb-3" style={{ borderBottom: `1px solid ${theme.border}`, color: theme.textLight, fontSize: '13px' }}>
                         <span>{viewingBlog.created_at?.split('T')[0]}</span>
                         <span>{viewingBlog.author}</span>
+                        {viewingBlog.author_email && (
+                            <a href={`mailto:${viewingBlog.author_email}`} style={{ color: theme.textLight }}>
+                                <i className="bi bi-envelope me-1"></i>{viewingBlog.author_email}
+                            </a>
+                        )}
                         <span>{viewingBlog.category}</span>
                         <span>{viewingBlog.status}</span>
                         {viewingBlog.read_time && <span>{viewingBlog.read_time}</span>}
@@ -757,7 +799,7 @@ const BlogSection = ({ theme: propsTheme }) => {
 
             {/* Add Modal */}
             {isAddOpen && (
-                <form onSubmit={handleSubmitBlog}>
+                <form onSubmit={handleSubmitBlog} noValidate>
                     <Modal
                         theme={theme}
                         title="Add New Blog Post"
@@ -777,7 +819,7 @@ const BlogSection = ({ theme: propsTheme }) => {
 
             {/* Edit Modal */}
             {editingBlog && (
-                <form onSubmit={handleUpdateBlog}>
+                <form onSubmit={handleUpdateBlog} noValidate>
                     <Modal
                         theme={theme}
                         title="Edit Blog Post"

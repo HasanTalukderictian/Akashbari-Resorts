@@ -28,7 +28,7 @@ const API_URL = import.meta.env.VITE_API_BASE_URL;
 const PAGE_SECTIONS = {
     investment: ["invest", "package", "owner"],
     benefits: ["owner", "benefitsList", "facility"],
-    achievement: ["achievement"],
+    achievement: ["achievement", "testimonials"], // ✅ Achievement + Review
     faq: ["faq"],
 };
 
@@ -36,7 +36,7 @@ const PAGE_SECTIONS = {
  * view = "home"        → পুরো Home page
  * view = "investment"  → Investment + Packages + Owner (Header এর INVESTMENT)
  * view = "benefits"    → Owner + Benefits + Facility (Header এর BENEFITS)
- * view = "achievement" → Our Achievement (Header এর ACHIEVEMENT)
+ * view = "achievement" → Our Achievement + Review (Header এর ACHIEVEMENT & REVIEW)
  * view = "faq"         → FAQ (Footer এর FAQ)
  */
 const LandingPage = ({ view = "home", investmentOnly = false }) => {
@@ -257,6 +257,12 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
                 <ProjectView data={landingData.projects} />
             </div>
         ),
+        // ✅ Review (Testimonials) — Home page ও Achievement page দুই জায়গাতেই
+        testimonials: (
+            <div key="testimonials" id="testimonials-section" className="lp-anchor">
+                <Testominal data={landingData.testimonials} />
+            </div>
+        ),
         // ✅ FAQ — Home page ও FAQ page দুই জায়গাতেই
         faq: (
             <div key="faq" id="faq-section" className="lp-anchor">
@@ -310,7 +316,7 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
             <OngoingView data={landingData.ongoing} />
             {SECTION.faq}
             <Sister data={landingData.sister} />
-            <Testominal data={landingData.testimonials} />
+            {SECTION.testimonials}
 
             <Footer />
             {anchorStyle}

@@ -7,15 +7,19 @@ import Logo from "../../image/Akashbari  resort logo png-01.png";
 const MENU = [
   { key: "home", label: "HOME", path: "/" },
   { key: "investment", label: "INVESTMENT", path: "/investment" },   // Investment + Packages + Owner
-  { key: "benefits", label: "BENEFITS", path: "/benefits" },         // Owner + Welcome + Facility
-  { key: "achievement", label: "ACHIEVEMENT", path: "/achievement" },
-  { key: "gallery", label: "GALLERY", path: "/gallery" },
-  { key: "about", label: "ABOUT", path: "/about" },
+  { key: "benefits", label: "BENEFITS", path: "/benefits" },
   { key: "blog", label: "BLOG", path: "/blog" },
-  // { key: "career", label: "CAREER", path: "/career" },
   { key: "club", label: "CLUB", path: "/club" },
-  { key: "event", label: "EVENT", path: "/all-events" },
-  { key: "contact", label: "CONTACT", path: "/contact" },
+  { key: "about", label: "ABOUT US", path: "/about" },
+  { key: "event", label: "EVENT", path: "/all-events" },    // Owner + Welcome + Facility
+  { key: "achievement", label: "ACHIEVEMENT & REVIEW", path: "/achievement" },
+  { key: "gallery", label: "GALLERY", path: "/gallery" },
+
+
+  // { key: "career", label: "CAREER", path: "/career" },
+
+
+  { key: "contact", label: "CONTACT US", path: "/contact" },
 ];
 
 const Header = () => {

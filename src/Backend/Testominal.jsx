@@ -4,15 +4,27 @@ import Header from './Header';
 import Footer from './Footer';
 import Sidebar from './Sidebar';
 
+const EMPTY_FORM = {
+    name: '',
+    designation: '',
+    image: null,
+    source: '',
+    stars: 5,
+    text: ''
+};
+
+const PLACEHOLDER = 'https://via.placeholder.com/60?text=User';
+
 const Testominal = () => {
-    
+
     const BASE_URL = import.meta.env.VITE_BASE_URL;
-    
+
     // UI States
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [activeView, setActiveView] = useState('video');
     const [showModal, setShowModal] = useState(false);
+    const [editingItem, setEditingItem] = useState(null); // null = Add, object = Edit
     const [deleteConfirm, setDeleteConfirm] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -24,14 +36,11 @@ const Testominal = () => {
     const [imagePreview, setImagePreview] = useState(null);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
-    const [formData, setFormData] = useState({
-        name: '',
-        image: null,
-        source: '',
-        stars: 5,
-        text: ''
-    });
+    const [formData, setFormData] = useState(EMPTY_FORM);
+
+    const isEdit = !!editingItem;
 
     const theme = {
         isDarkMode,
@@ -52,18 +61,23 @@ const Testominal = () => {
         const token = localStorage.getItem('token');
         return {
             'Authorization': `Bearer ${token}`,
+            'Accept': 'application/json',
             'Role': localStorage.getItem('Role') || 'admin'
         };
     };
 
     // Get multipart headers for file upload
-    const getMultipartHeaders = () => {
-        const token = localStorage.getItem('token');
-        return {
-            'Authorization': `Bearer ${token}`,
-            'Role': localStorage.getItem('Role') || 'admin',
-            'Content-Type': 'multipart/form-data'
-        };
+    const getMultipartHeaders = () => ({
+        ...getAuthHeaders(),
+        'Content-Type': 'multipart/form-data'
+    });
+
+    // Session expired হলে logout
+    const handleSessionExpired = () => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('Role');
+        setAuthError("Session expired. Please login again.");
+        setTimeout(() => window.location.href = '/login', 2000);
     };
 
     // Check authentication
@@ -77,33 +91,20 @@ const Testominal = () => {
         return true;
     };
 
-    // Fetch Testimonials with authentication
+    // Fetch Testimonials
     const fetchTestimonials = async () => {
         if (!checkAuth()) return;
-        
+
         setLoading(true);
         setAuthError(null);
-        
+
         try {
-            const headers = getAuthHeaders();
-            const res = await axios.get(`${BASE_URL}/get-testimonials`, { headers });
-            
-            if (res.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                setAuthError("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
-                return;
-            }
-            
+            const res = await axios.get(`${BASE_URL}/get-testimonials`, { headers: getAuthHeaders() });
             setTestimonials(res.data.data || []);
         } catch (err) {
             console.error("Fetch Error:", err);
             if (err.response?.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                setAuthError("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
+                handleSessionExpired();
             } else {
                 setAuthError("Failed to fetch testimonials. Please try again.");
             }
@@ -117,13 +118,44 @@ const Testominal = () => {
         fetchTestimonials();
     }, []);
 
+    // ---------- Modal open / close ----------
+    const openAddModal = () => {
+        setEditingItem(null);
+        setFormData(EMPTY_FORM);
+        setImagePreview(null);
+        setShowModal(true);
+    };
+
+    const openEditModal = (item) => {
+        setEditingItem(item);
+        setFormData({
+            name: item.name || '',
+            designation: item.designation || '',
+            image: null, // নতুন image না দিলে আগেরটা থাকবে
+            source: item.source || '',
+            stars: item.stars || 5,
+            text: item.text || ''
+        });
+        setImagePreview(item.image_url || null);
+        setShowModal(true);
+    };
+
+    const closeModal = () => {
+        if (submitting) return;
+        setShowModal(false);
+        setEditingItem(null);
+        setFormData(EMPTY_FORM);
+        setImagePreview(null);
+    };
+
     // Handle Input Change
     const handleChange = (e) => {
         const { name, value, files } = e.target;
         if (name === 'image' && files && files[0]) {
             const file = files[0];
-            if (file.size > 5 * 1024 * 1024) {
-                alert('Image size should be less than 5MB');
+            if (file.size > 2 * 1024 * 1024) {
+                alert('Image size should be less than 2MB');
+                e.target.value = '';
                 return;
             }
             setFormData((prev) => ({ ...prev, image: file }));
@@ -133,16 +165,17 @@ const Testominal = () => {
         }
     };
 
-    // Submit Form with authentication
+    // Submit (Add + Edit)
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
+
         if (!checkAuth()) return;
-        
+
         setSubmitting(true);
-        
+
         const data = new FormData();
-        data.append('name', formData.name);
+        data.append('name', formData.name.trim());
+        data.append('designation', formData.designation.trim());
         if (formData.image) {
             data.append('image', formData.image);
         }
@@ -150,79 +183,68 @@ const Testominal = () => {
         data.append('stars', formData.stars);
         data.append('text', formData.text);
 
+        const url = isEdit
+            ? `${BASE_URL}/update-testimonial/${editingItem.id}`
+            : `${BASE_URL}/add-testimonial`;
+
         try {
-            const headers = getMultipartHeaders();
-            const res = await axios.post(
-                `${BASE_URL}/add-testimonial`,
-                data,
-                { headers }
-            );
+            const res = await axios.post(url, data, { headers: getMultipartHeaders() });
 
-            if (res.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                alert("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
-                return;
-            }
-
-            if (res.status === 201 || res.data.status) {
+            if (res.data.success || res.status === 200 || res.status === 201) {
+                const msg = isEdit ? "Testimonial updated successfully!" : "Testimonial added successfully!";
                 setShowModal(false);
-                setFormData({
-                    name: '',
-                    image: null,
-                    source: '',
-                    stars: 5,
-                    text: ''
-                });
+                setEditingItem(null);
+                setFormData(EMPTY_FORM);
                 setImagePreview(null);
                 fetchTestimonials();
-                alert("Testimonial added successfully!");
+                alert(msg);
             } else {
                 alert(res.data.message || "Failed to save testimonial");
             }
         } catch (err) {
             console.error("Submit Error:", err.response?.data || err);
             if (err.response?.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                alert("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
+                handleSessionExpired();
+            } else if (err.response?.status === 422) {
+                const errors = err.response.data?.errors || {};
+                const firstError = Object.values(errors)[0];
+                alert(Array.isArray(firstError) ? firstError[0] : (err.response.data?.message || "Validation failed"));
             } else {
-                alert("Failed to save testimonial");
+                alert(err.response?.data?.message || "Failed to save testimonial");
             }
         } finally {
             setSubmitting(false);
         }
     };
 
-    // Delete Testimonial with authentication
+    // Delete Testimonial
     const handleDelete = async (id) => {
         if (!checkAuth()) return;
-        
+
+        setDeleting(true);
         try {
-            const headers = getAuthHeaders();
-            await axios.delete(`${BASE_URL}/del-testimonial/${id}`, { headers });
+            await axios.delete(`${BASE_URL}/del-testimonial/${id}`, { headers: getAuthHeaders() });
             fetchTestimonials();
             setDeleteConfirm(null);
             alert("Testimonial deleted successfully!");
         } catch (err) {
             console.error("Delete Error:", err);
             if (err.response?.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                alert("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
+                handleSessionExpired();
             } else {
                 alert("Failed to delete testimonial");
             }
+        } finally {
+            setDeleting(false);
         }
     };
 
     // Filter and Pagination
+    const term = searchTerm.toLowerCase();
     const filteredTestimonials = testimonials.filter(item =>
-        item.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.source?.toLowerCase().includes(searchTerm.toLowerCase())
+        item.name?.toLowerCase().includes(term) ||
+        item.designation?.toLowerCase().includes(term) ||
+        item.source?.toLowerCase().includes(term)
     );
 
     const indexOfLastItem = currentPage * itemsPerPage;
@@ -232,13 +254,13 @@ const Testominal = () => {
 
     // Statistics
     const totalTestimonials = testimonials.length;
-    const avgRating = testimonials.reduce((sum, item) => sum + (item.stars || 0), 0) / totalTestimonials || 0;
+    const avgRating = testimonials.reduce((sum, item) => sum + (Number(item.stars) || 0), 0) / totalTestimonials || 0;
 
     // Render Stars
     const renderStars = (rating) => {
         return Array(5).fill(0).map((_, i) => (
-            <i 
-                key={i} 
+            <i
+                key={i}
                 className={`bi bi-star${i < rating ? '-fill' : ''}`}
                 style={{ color: '#f59e0b', fontSize: '14px', marginRight: '2px' }}
             ></i>
@@ -330,6 +352,7 @@ const Testominal = () => {
             backgroundColor: theme.card,
             color: theme.text,
             width: '300px',
+            maxWidth: '100%',
             fontSize: '14px',
             outline: 'none',
             transition: 'all 0.3s'
@@ -375,16 +398,30 @@ const Testominal = () => {
             height: '60px',
             borderRadius: '50%',
             objectFit: 'cover',
-            border: `3px solid ${theme.primary}`
+            border: `3px solid ${theme.primary}`,
+            flexShrink: 0
         },
         userInfo: {
-            flex: 1
+            flex: 1,
+            minWidth: 0
         },
         userName: {
             fontSize: '18px',
             fontWeight: '700',
             color: theme.text,
-            marginBottom: '4px'
+            marginBottom: '2px'
+        },
+        userDesignation: {
+            fontSize: '13px',
+            fontWeight: '600',
+            color: theme.isDarkMode ? '#d9a77f' : theme.primary,
+            marginBottom: '4px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap'
         },
         userSource: {
             fontSize: '12px',
@@ -424,6 +461,10 @@ const Testominal = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px'
+        },
+        editBtn: {
+            backgroundColor: 'rgba(94, 46, 16, 0.12)',
+            color: theme.isDarkMode ? '#d9a77f' : theme.primary
         },
         deleteBtn: {
             backgroundColor: `${theme.danger}20`,
@@ -476,6 +517,7 @@ const Testominal = () => {
         },
         modal: {
             backgroundColor: theme.card,
+            color: theme.text,
             borderRadius: '24px',
             width: '550px',
             maxWidth: '90%',
@@ -521,6 +563,12 @@ const Testominal = () => {
             fontSize: '13px',
             color: theme.text
         },
+        hint: {
+            display: 'block',
+            marginTop: '6px',
+            fontSize: '12px',
+            color: theme.textLight
+        },
         buttonDisabled: {
             opacity: 0.7,
             cursor: 'not-allowed'
@@ -550,12 +598,17 @@ const Testominal = () => {
                     button:hover {
                         transform: translateY(-2px);
                     }
-                    .search-box:focus {
-                        border-color: #5e2e10;
+                    .search-box:focus,
+                    .tm-input:focus {
+                        border-color: #5e2e10 !important;
                         box-shadow: 0 0 0 3px rgba(94, 46, 16, 0.1);
                     }
                     .testimonial-card {
                         animation: slideUp 0.3s ease;
+                    }
+                    .tm-edit-btn:hover {
+                        background: linear-gradient(135deg, #5e2e10 0%, #8B4513 100%) !important;
+                        color: #fff !important;
                     }
                 `}
             </style>
@@ -613,7 +666,7 @@ const Testominal = () => {
                         <div style={styles.toolbar}>
                             <input
                                 type="text"
-                                placeholder="🔍 Search by name or source..."
+                                placeholder="🔍 Search by name, designation or source..."
                                 style={styles.searchBox}
                                 className="search-box"
                                 value={searchTerm}
@@ -622,9 +675,9 @@ const Testominal = () => {
                                     setCurrentPage(1);
                                 }}
                             />
-                            <button 
-                                style={styles.addBtn} 
-                                onClick={() => setShowModal(true)}
+                            <button
+                                style={styles.addBtn}
+                                onClick={openAddModal}
                                 disabled={loading}
                             >
                                 <i className="bi bi-plus-circle"></i> Add Testimonial
@@ -634,7 +687,7 @@ const Testominal = () => {
                         {/* Testimonials Grid */}
                         {loading ? (
                             <div style={styles.loadingSpinner}>
-                                <div className="spinner-border text-primary" role="status">
+                                <div className="spinner-border" role="status" style={{ color: theme.primary }}>
                                     <span className="visually-hidden">Loading...</span>
                                 </div>
                                 <p style={{ marginTop: '16px' }}>Loading testimonials...</p>
@@ -646,16 +699,22 @@ const Testominal = () => {
                                         <div key={item.id} className="testimonial-card" style={styles.testimonialCard}>
                                             <div style={styles.cardHeader}>
                                                 <img
-                                                    src={item.image_url || 'https://via.placeholder.com/60?text=User'}
+                                                    src={item.image_url || PLACEHOLDER}
                                                     alt={item.name}
                                                     style={styles.avatar}
                                                     onError={(e) => {
                                                         e.target.onerror = null;
-                                                        e.target.src = 'https://via.placeholder.com/60?text=User';
+                                                        e.target.src = PLACEHOLDER;
                                                     }}
                                                 />
                                                 <div style={styles.userInfo}>
                                                     <h3 style={styles.userName}>{item.name}</h3>
+                                                    {item.designation && (
+                                                        <div style={styles.userDesignation} title={item.designation}>
+                                                            <i className="bi bi-briefcase"></i>
+                                                            <span>{item.designation}</span>
+                                                        </div>
+                                                    )}
                                                     <div style={styles.userSource}>
                                                         <i className="bi bi-building"></i>
                                                         <span>{item.source || 'Customer'}</span>
@@ -674,7 +733,14 @@ const Testominal = () => {
                                                 </p>
                                                 <div style={styles.cardActions}>
                                                     <button
-                                                        style={{...styles.actionBtn, ...styles.deleteBtn}}
+                                                        className="tm-edit-btn"
+                                                        style={{ ...styles.actionBtn, ...styles.editBtn }}
+                                                        onClick={() => openEditModal(item)}
+                                                    >
+                                                        <i className="bi bi-pencil-square"></i> Edit
+                                                    </button>
+                                                    <button
+                                                        style={{ ...styles.actionBtn, ...styles.deleteBtn }}
                                                         onClick={() => setDeleteConfirm(item)}
                                                     >
                                                         <i className="bi bi-trash"></i> Delete
@@ -689,7 +755,7 @@ const Testominal = () => {
                                 {totalPages > 1 && (
                                     <div style={styles.pagination}>
                                         <button
-                                            style={{...styles.pageBtn, ...(currentPage === 1 && { opacity: 0.5, cursor: 'not-allowed' })}}
+                                            style={{ ...styles.pageBtn, ...(currentPage === 1 && { opacity: 0.5, cursor: 'not-allowed' }) }}
                                             onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                                             disabled={currentPage === 1}
                                         >
@@ -720,7 +786,7 @@ const Testominal = () => {
                                             );
                                         })}
                                         <button
-                                            style={{...styles.pageBtn, ...(currentPage === totalPages && { opacity: 0.5, cursor: 'not-allowed' })}}
+                                            style={{ ...styles.pageBtn, ...(currentPage === totalPages && { opacity: 0.5, cursor: 'not-allowed' }) }}
                                             onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                                             disabled={currentPage === totalPages}
                                         >
@@ -737,7 +803,7 @@ const Testominal = () => {
                                     {searchTerm ? `No results found for "${searchTerm}"` : 'Start by adding your first testimonial'}
                                 </p>
                                 {!searchTerm && (
-                                    <button style={styles.addBtn} onClick={() => setShowModal(true)}>
+                                    <button style={{ ...styles.addBtn, margin: '0 auto' }} onClick={openAddModal}>
                                         <i className="bi bi-plus-circle"></i> Add Testimonial
                                     </button>
                                 )}
@@ -749,16 +815,16 @@ const Testominal = () => {
                 </div>
             </div>
 
-            {/* Add/Edit Modal */}
+            {/* Add / Edit Modal */}
             {showModal && (
-                <div style={styles.modalOverlay} onClick={() => setShowModal(false)}>
+                <div style={styles.modalOverlay} onClick={closeModal}>
                     <div style={styles.modal} onClick={e => e.stopPropagation()}>
                         <div style={styles.modalHeader}>
                             <h5 style={{ margin: 0, fontWeight: '600' }}>
-                                ✨ Add New Testimonial
+                                {isEdit ? '✏️ Edit Testimonial' : '✨ Add New Testimonial'}
                             </h5>
                             <button
-                                onClick={() => setShowModal(false)}
+                                onClick={closeModal}
                                 style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: theme.text }}
                             >
                                 ×
@@ -774,6 +840,7 @@ const Testominal = () => {
                                         value={formData.name}
                                         onChange={handleChange}
                                         style={styles.input}
+                                        className="tm-input"
                                         placeholder="Enter customer name"
                                         required
                                         disabled={submitting}
@@ -781,15 +848,36 @@ const Testominal = () => {
                                 </div>
 
                                 <div className="mb-3">
+                                    <label style={styles.label}>Profession / Designation</label>
+                                    <input
+                                        type="text"
+                                        name="designation"
+                                        value={formData.designation}
+                                        onChange={handleChange}
+                                        style={styles.input}
+                                        className="tm-input"
+                                        placeholder="e.g., Businessman, Doctor, CEO at ABC Ltd."
+                                        maxLength={150}
+                                        disabled={submitting}
+                                    />
+                                    <small style={styles.hint}>Optional — নামের নিচে দেখাবে</small>
+                                </div>
+
+                                <div className="mb-3">
                                     <label style={styles.label}>Profile Image</label>
                                     <input
                                         type="file"
                                         name="image"
-                                        accept="image/*"
+                                        accept="image/jpeg,image/png,image/jpg,image/webp"
                                         onChange={handleChange}
                                         style={styles.input}
                                         disabled={submitting}
                                     />
+                                    <small style={styles.hint}>
+                                        {isEdit
+                                            ? 'নতুন ছবি না দিলে আগের ছবিটাই থাকবে (JPG, PNG, WEBP — max 2MB)'
+                                            : 'JPG, PNG, WEBP — max 2MB'}
+                                    </small>
                                     {imagePreview && (
                                         <div className="mt-3 text-center">
                                             <img
@@ -802,7 +890,14 @@ const Testominal = () => {
                                                     objectFit: 'cover',
                                                     border: `3px solid ${theme.primary}`
                                                 }}
+                                                onError={(e) => {
+                                                    e.target.onerror = null;
+                                                    e.target.src = PLACEHOLDER;
+                                                }}
                                             />
+                                            {isEdit && !formData.image && (
+                                                <div style={{ ...styles.hint, marginTop: '4px' }}>Current image</div>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -815,6 +910,7 @@ const Testominal = () => {
                                         value={formData.source}
                                         onChange={handleChange}
                                         style={styles.input}
+                                        className="tm-input"
                                         placeholder="e.g., Google, Facebook, TripAdvisor"
                                         disabled={submitting}
                                     />
@@ -830,6 +926,7 @@ const Testominal = () => {
                                         value={formData.stars}
                                         onChange={handleChange}
                                         style={styles.input}
+                                        className="tm-input"
                                         required
                                         disabled={submitting}
                                     />
@@ -845,7 +942,8 @@ const Testominal = () => {
                                         value={formData.text}
                                         onChange={handleChange}
                                         rows="4"
-                                        style={{...styles.input, resize: 'vertical'}}
+                                        style={{ ...styles.input, resize: 'vertical' }}
+                                        className="tm-input"
                                         placeholder="Write the customer's review..."
                                         required
                                         disabled={submitting}
@@ -855,8 +953,8 @@ const Testominal = () => {
                             <div style={styles.modalFooter}>
                                 <button
                                     type="button"
-                                    onClick={() => setShowModal(false)}
-                                    style={{...styles.actionBtn, backgroundColor: theme.border, color: theme.text, padding: '10px 24px'}}
+                                    onClick={closeModal}
+                                    style={{ ...styles.actionBtn, flex: 'none', backgroundColor: theme.border, color: theme.text, padding: '10px 24px' }}
                                     disabled={submitting}
                                 >
                                     Cancel
@@ -864,15 +962,15 @@ const Testominal = () => {
                                 <button
                                     type="submit"
                                     disabled={submitting}
-                                    style={{...styles.addBtn, padding: '10px 32px', ...(submitting && styles.buttonDisabled)}}
+                                    style={{ ...styles.addBtn, padding: '10px 32px', ...(submitting && styles.buttonDisabled) }}
                                 >
                                     {submitting ? (
                                         <>
                                             <span className="spinner-border spinner-border-sm me-2"></span>
-                                            Saving...
+                                            {isEdit ? 'Updating...' : 'Saving...'}
                                         </>
                                     ) : (
-                                        'Save Testimonial'
+                                        isEdit ? 'Update Testimonial' : 'Save Testimonial'
                                     )}
                                 </button>
                             </div>
@@ -883,11 +981,11 @@ const Testominal = () => {
 
             {/* Delete Confirmation Modal */}
             {deleteConfirm && (
-                <div style={styles.modalOverlay} onClick={() => setDeleteConfirm(null)}>
-                    <div style={{...styles.modal, width: '400px'}} onClick={e => e.stopPropagation()}>
+                <div style={styles.modalOverlay} onClick={() => !deleting && setDeleteConfirm(null)}>
+                    <div style={{ ...styles.modal, width: '400px' }} onClick={e => e.stopPropagation()}>
                         <div style={styles.modalHeader}>
                             <h5 style={{ margin: 0, fontWeight: '600' }}>Confirm Delete</h5>
-                            <button onClick={() => setDeleteConfirm(null)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+                            <button onClick={() => setDeleteConfirm(null)} disabled={deleting} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: theme.text }}>×</button>
                         </div>
                         <div style={styles.modalBody}>
                             <div style={{ textAlign: 'center' }}>
@@ -897,18 +995,19 @@ const Testominal = () => {
                             </div>
                         </div>
                         <div style={styles.modalFooter}>
-                            <button 
-                                onClick={() => setDeleteConfirm(null)} 
-                                style={{...styles.actionBtn, backgroundColor: theme.border, color: theme.text, padding: '10px 24px'}}
-                                disabled={submitting}
+                            <button
+                                onClick={() => setDeleteConfirm(null)}
+                                style={{ ...styles.actionBtn, flex: 'none', backgroundColor: theme.border, color: theme.text, padding: '10px 24px' }}
+                                disabled={deleting}
                             >
                                 Cancel
                             </button>
-                            <button 
-                                onClick={() => handleDelete(deleteConfirm.id)} 
-                                style={{...styles.deleteBtn, padding: '10px 24px', border: 'none', borderRadius: '10px'}}
+                            <button
+                                onClick={() => handleDelete(deleteConfirm.id)}
+                                disabled={deleting}
+                                style={{ ...styles.deleteBtn, padding: '10px 24px', border: 'none', borderRadius: '10px', cursor: 'pointer', ...(deleting && styles.buttonDisabled) }}
                             >
-                                Delete
+                                {deleting ? 'Deleting...' : 'Delete'}
                             </button>
                         </div>
                     </div>
