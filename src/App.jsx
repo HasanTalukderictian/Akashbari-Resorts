@@ -62,6 +62,7 @@ import JobSettings from './Backend/JobSettings'
 import JobQuery from './Backend/JobQuery'
 import InvestQuery from './Backend/InvestQuery'
 import AdminRoute from './assets/Frontend/AdminRoute'
+import VideoReview from './Backend/VideoReview'
 
 /* ---------- Google Analytics (GA4) — একবারই initialize ---------- */
 const GA_ID = 'G-FBHHGLQ9KQ'
@@ -102,6 +103,7 @@ const ADMIN_ROUTES = [
   { path: '/admin-investmentbenefit', module: 'landing', element: <InvestmentBenefit /> },
   { path: '/admin-luxury', module: 'landing', element: <LuxurySection /> },
   { path: '/admin-testo', module: 'landing', element: <Testominal /> },
+  { path: '/admin-video', module: 'landing', element: <VideoReview /> },
   { path: '/admin-client', module: 'landing', element: <HappyClientsection /> },
   { path: '/admin-achievement', module: 'landing', element: <Achievement /> },
   { path: '/admin-investrecord', module: 'landing', element: <InvestmentRecord /> },

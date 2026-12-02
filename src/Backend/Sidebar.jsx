@@ -36,6 +36,7 @@ const LANDING_SUB_ITEMS = [
     { id: 'investmentbenefit', label: 'Investment Benefit', icon: 'bi-bar-chart-steps', path: '/admin-investmentbenefit', module: 'landing' },
     { id: 'luxury', label: 'Luxury Section', icon: 'bi-gem', path: '/admin-luxury', module: 'landing' },
     { id: 'testo', label: 'Testo Section', icon: 'bi-chat-quote-fill', path: '/admin-testo', module: 'landing' },
+    { id: 'reviews', label: 'Video Reviews', icon: 'bi-camera-video-fill', path: '/admin-video', module: 'landing' },
     { id: 'client', label: 'Happy Client', icon: 'bi-emoji-laughing-fill', path: '/admin-client', module: 'landing' },
     { id: 'achievement', label: 'Achievement', icon: 'bi-trophy-fill', path: '/admin-achievement', module: 'landing' },
     { id: 'investrecord', label: 'Invest Record', icon: 'bi-cash-stack', path: '/admin-investrecord', module: 'landing' },

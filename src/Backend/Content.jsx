@@ -1489,7 +1489,7 @@ const Content = ({ theme: propsTheme }) => {
         return {
             'Authorization': `Bearer ${token}`,
             'Role': localStorage.getItem('Role') || 'admin',
-            'Accept': 'application/json'
+            'Accept': 'application/json' 
         };
     };
 
