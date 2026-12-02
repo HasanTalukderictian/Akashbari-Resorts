@@ -32,13 +32,7 @@ const PAGE_SECTIONS = {
     faq: ["faq"],
 };
 
-/**
- * view = "home"        → পুরো Home page
- * view = "investment"  → Investment + Packages + Owner (Header এর INVESTMENT)
- * view = "benefits"    → Owner + Benefits + Facility (Header এর BENEFITS)
- * view = "achievement" → Our Achievement + Review (Header এর ACHIEVEMENT & REVIEW)
- * view = "faq"         → FAQ (Footer এর FAQ)
- */
+
 const LandingPage = ({ view = "home", investmentOnly = false }) => {
     // পুরোনো route <LandingPage investmentOnly /> ও কাজ করবে
     const pageView = investmentOnly ? "investment" : view;
