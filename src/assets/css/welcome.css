@@ -41,7 +41,7 @@
 }
 
 .welcome-text {
-    text-align: left;
+    text-align: justify;
 }
 
 .welcome-text p {
@@ -50,8 +50,15 @@
     line-height: 1.6;
     font-size: 0.95rem;
     margin-bottom: 1rem;
-    text-align: left;
     display: block;
+    /* প্রতিটা লাইন বাম থেকে ডান পর্যন্ত পুরো ভরাট */
+    text-align: justify;
+    text-justify: inter-word;
+    text-align-last: left;
+    /* ছোট screen এ শব্দের মাঝে বড় ফাঁক না হয় — দরকার হলে শব্দ ভেঙে "-" দেবে */
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    overflow-wrap: break-word;
 }
 
 
