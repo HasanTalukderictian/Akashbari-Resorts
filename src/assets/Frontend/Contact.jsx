@@ -5,7 +5,7 @@ import '../css/blog.css';
 import '../css/Contact.css'
 import 'bootstrap-icons/font/bootstrap-icons.css';
 
-import contactImg from '../image/section/Blog/Hotel6.png'
+import contactImg from '../image/section/Blog/Head Office.png'
 
 import axios from 'axios';
 import Offices from './Offices';

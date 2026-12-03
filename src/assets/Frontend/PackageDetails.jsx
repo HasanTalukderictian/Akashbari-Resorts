@@ -30,6 +30,17 @@ const PRICE_COLORS = {
     green: { color: '#4A9B3F', darkColor: '#8FD98A' },
 };
 
+// ✅ Resort location (24°07'12.2"N 90°30'27.8"E)
+const RESORT_LOCATION = {
+    name: 'Akashbari Hotels & Resorts',
+    lat: 24.120056,
+    lng: 90.507722,
+    coordsText: `24°07'12.2"N  90°30'27.8"E`,
+    mapUrl: "https://www.google.com/maps/place/24%C2%B007'12.2%22N+90%C2%B030'27.8%22E/@24.1200554,90.5051585,17z",
+};
+const MAP_EMBED_URL = `https://maps.google.com/maps?q=${RESORT_LOCATION.lat},${RESORT_LOCATION.lng}&z=16&output=embed`;
+const DIRECTIONS_URL = `https://www.google.com/maps/dir/?api=1&destination=${RESORT_LOCATION.lat},${RESORT_LOCATION.lng}`;
+
 const PackageDetails = () => {
     const brandColor = '#5e2e10';
     const { id } = useParams();
@@ -295,17 +306,12 @@ const PackageDetails = () => {
     const hasDiscount = Number(packageData.discount) > 0;
     const hasInstallment = Number(packageData.installment_value) > 0;
 
-    const priceRows = (isVilla
-        ? [
-            { label: 'Full Payment', value: hasDiscount ? packageData.discount : packageData.price, ...PRICE_COLORS.green },
-            hasInstallment && { label: 'Installment Value', value: packageData.installment_value, ...PRICE_COLORS.green },
-        ]
-        : [
-            { label: 'Share Price', value: packageData.price, ...PRICE_COLORS.orange },
-            hasDiscount && { label: 'Full Payment', value: packageData.discount, ...PRICE_COLORS.green },
-            hasInstallment && { label: 'Installment Value', value: packageData.installment_value, ...PRICE_COLORS.green },
-        ]
-    ).filter(Boolean);
+        // ✅ সব package (Villa সহ) — Share Price, তারপর Full Payment, তারপর Installment
+    const priceRows = [
+        { label: 'Share Price', value: packageData.price, ...PRICE_COLORS.orange },
+        hasDiscount && { label: 'Full Payment', value: packageData.discount, ...PRICE_COLORS.green },
+        hasInstallment && { label: 'Installment Value', value: packageData.installment_value, ...PRICE_COLORS.green },
+    ].filter(Boolean);
 
     return (
         <div style={{ backgroundColor: '#f8f9fa' }}>
@@ -741,6 +747,83 @@ const PackageDetails = () => {
                     </div>
                 </div>
 
+                {/* ============ ✅ RESORT LOCATION ============ */}
+                <div className="mt-4 mt-md-5 pt-3 pt-md-4">
+                    <div className="text-center mb-4">
+                        <span
+                            className="badge px-3 py-2 mb-2 text-uppercase"
+                            style={{
+                                fontSize: '0.7rem',
+                                background: `linear-gradient(135deg, ${brandColor} 0%, #3d1f0a 100%)`,
+                                color: 'white'
+                            }}
+                        >
+                            <i className="bi bi-geo-alt-fill me-1"></i>Where You Invest
+                        </span>
+                        <h2 className="fw-bold" style={{ fontSize: 'clamp(1.5rem, 5vw, 2.5rem)', color: brandColor }}>
+                            Resort Location
+                        </h2>
+                    </div>
+
+                    <div className="row g-3 g-md-4 align-items-stretch">
+                        {/* Info card */}
+                        <div className="col-12 col-lg-4">
+                            <div className="h-100 p-4 p-md-5 text-white rounded-4 shadow-lg d-flex flex-column"
+                                style={{ background: `linear-gradient(135deg, ${brandColor} 0%, #3d1f0a 100%)` }}>
+                                <div className="pd-loc-icon mb-3">
+                                    <i className="bi bi-geo-alt-fill"></i>
+                                </div>
+
+                                <small className="text-uppercase text-white-50 d-block mb-1" style={{ letterSpacing: '2px', fontSize: '0.72rem' }}>
+                                    Our Resort
+                                </small>
+                                <h3 className="fw-bold mb-3" style={{ fontSize: 'clamp(1.2rem, 4vw, 1.5rem)' }}>
+                                    {RESORT_LOCATION.name}
+                                </h3>
+
+                                <div className="pd-loc-coords mb-4">
+                                    <i className="bi bi-crosshair me-2"></i>
+                                    <span>{RESORT_LOCATION.coordsText}</span>
+                                </div>
+
+                                <div className="d-flex flex-column gap-2 mt-auto">
+                                    <a
+                                        href={RESORT_LOCATION.mapUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="pd-loc-btn pd-loc-btn-light"
+                                    >
+                                        <i className="bi bi-map-fill"></i>
+                                        Open in Maps
+                                    </a>
+                                    <a
+                                        href={DIRECTIONS_URL}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="pd-loc-btn pd-loc-btn-outline"
+                                    >
+                                        <i className="bi bi-signpost-split-fill"></i>
+                                        Get Directions
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Map */}
+                        <div className="col-12 col-lg-8">
+                            <div className="pd-map-wrap rounded-4 shadow-sm overflow-hidden h-100">
+                                <iframe
+                                    title="Akashbari Resort Location"
+                                    src={MAP_EMBED_URL}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer-when-downgrade"
+                                    allowFullScreen
+                                ></iframe>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 {/* Benefits Section */}
                 {!loading && benefitsData && benefitsData.benefits && benefitsData.benefits.length > 0 && (
                     <div className="mt-4 mt-md-5 pt-3 pt-md-5">
@@ -831,6 +914,60 @@ const PackageDetails = () => {
                 .price-list-dark .price-label { color: rgba(255, 255, 255, 0.75); }
                 .price-list-dark .price-value { font-size: clamp(1.1rem, 4vw, 1.5rem); }
 
+                /* ✅ Resort Location */
+                .pd-loc-icon {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 16px;
+                    background: rgba(255, 255, 255, 0.14);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 1.6rem;
+                }
+                .pd-loc-coords {
+                    display: inline-flex;
+                    align-items: center;
+                    align-self: flex-start;
+                    padding: 8px 14px;
+                    border-radius: 50px;
+                    background: rgba(255, 255, 255, 0.1);
+                    border: 1px solid rgba(255, 255, 255, 0.18);
+                    font-size: 0.85rem;
+                    letter-spacing: 0.3px;
+                    font-variant-numeric: tabular-nums;
+                }
+                .pd-loc-btn {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    padding: 12px 18px;
+                    border-radius: 50px;
+                    font-weight: 700;
+                    font-size: 0.9rem;
+                    text-decoration: none;
+                    transition: all 0.3s ease;
+                }
+                .pd-loc-btn-light { background: #fff; color: ${brandColor}; }
+                .pd-loc-btn-light:hover { background: #f6eee9; color: #3d1f0a; transform: translateY(-2px); }
+                .pd-loc-btn-outline { border: 2px solid rgba(255, 255, 255, 0.7); color: #fff; }
+                .pd-loc-btn-outline:hover { background: #fff; color: ${brandColor}; transform: translateY(-2px); }
+
+                .pd-map-wrap {
+                    position: relative;
+                    min-height: 380px;
+                    background: #eee;
+                    border: 1px solid ${brandColor}20;
+                }
+                .pd-map-wrap iframe {
+                    position: absolute;
+                    inset: 0;
+                    width: 100%;
+                    height: 100%;
+                    border: 0;
+                }
+
                 .modal-overlay {
                     position: fixed; top: 0; left: 0; width: 100%; height: 100%;
                     background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px);
@@ -861,12 +998,16 @@ const PackageDetails = () => {
                 }
                 .animate__fadeInDown { animation: fadeInDown 0.5s ease; }
                 body { margin: 0; padding: 0; }
+                @media (max-width: 991px) {
+                    .pd-map-wrap { min-height: 320px; }
+                }
                 @media (max-width: 768px) {
                     button { cursor: pointer !important; -webkit-tap-highlight-color: transparent; }
                     .btn, button { touch-action: manipulation; }
                     .modal-container { margin: 10px; border-radius: 12px; }
                     .modal-header { padding: 16px 18px 12px; }
                     .modal-body { padding: 16px 18px 20px; }
+                    .pd-map-wrap { min-height: 280px; }
                 }
                 ::-webkit-scrollbar { width: 8px; }
                 ::-webkit-scrollbar-track { background: #f1f1f1; }
