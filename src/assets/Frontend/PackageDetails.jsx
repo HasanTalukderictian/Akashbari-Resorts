@@ -11,7 +11,7 @@ const formatTk = (value) => {
     return Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0';
 };
 
-// ✅ Price list — ছবির মতো: Label বামে, দাম ডানে
+// ✅ Price list — Label বামে, দাম ডানে
 const PriceList = ({ rows, dark = false }) => (
     <div className={`price-list ${dark ? 'price-list-dark' : ''}`}>
         {rows.map((row) => (
@@ -33,6 +33,11 @@ const PRICE_COLORS = {
 // ✅ Resort location (24°07'12.2"N 90°30'27.8"E)
 const RESORT_LOCATION = {
     name: 'Akashbari Hotels & Resorts',
+    addressLines: [
+        'Joy Narayan Pur Dighir Par, Raja Bari,',
+        'Sreepur, Gazipur - 1740',
+        'Bangladesh',
+    ],
     lat: 24.120056,
     lng: 90.507722,
     coordsText: `24°07'12.2"N  90°30'27.8"E`,
@@ -71,8 +76,6 @@ const PackageDetails = () => {
 
     const BASE_URL = import.meta.env.VITE_BASE_URL;
 
-    // Check if package is VILLA
-    const isVilla = packageData?.title?.toUpperCase().trim() === 'VILLA';
     const isSoldOut = packageData?.is_sold_out == 1;
 
     // প্যাকেজ ডাটা লোড করা
@@ -302,11 +305,10 @@ const PackageDetails = () => {
     // ✅ Offers array (safe fallback)
     const offersList = Array.isArray(packageData.offers) ? packageData.offers : [];
 
-    // ✅ Price rows (ছবির format অনুযায়ী)
+    // ✅ সব package (Villa সহ) — Share Price, তারপর Full Payment, তারপর Installment
     const hasDiscount = Number(packageData.discount) > 0;
     const hasInstallment = Number(packageData.installment_value) > 0;
 
-        // ✅ সব package (Villa সহ) — Share Price, তারপর Full Payment, তারপর Installment
     const priceRows = [
         { label: 'Share Price', value: packageData.price, ...PRICE_COLORS.orange },
         hasDiscount && { label: 'Full Payment', value: packageData.discount, ...PRICE_COLORS.green },
@@ -634,7 +636,7 @@ const PackageDetails = () => {
 
                             <h1 className="fw-bold mb-3 mb-md-4" style={{ fontSize: 'clamp(1.5rem, 5vw, 2.5rem)' }}>Investment Package</h1>
 
-                            {/* ✅ Price list (ছবির format) */}
+                            {/* ✅ Price list */}
                             <PriceList rows={priceRows} dark />
                         </div>
                     </div>
@@ -647,7 +649,7 @@ const PackageDetails = () => {
                                 Package Summary
                             </h2>
 
-                            {/* ✅ Price list (ছবির format) */}
+                            {/* ✅ Price list */}
                             <div className="mb-3 mb-md-4">
                                 <PriceList rows={priceRows} />
                             </div>
@@ -781,31 +783,19 @@ const PackageDetails = () => {
                                     {RESORT_LOCATION.name}
                                 </h3>
 
-                                <div className="pd-loc-coords mb-4">
-                                    <i className="bi bi-crosshair me-2"></i>
-                                    <span>{RESORT_LOCATION.coordsText}</span>
-                                </div>
+                                {/* ✅ Address */}
+                                <address className="pd-loc-address mb-3">
+                                    <i className="bi bi-pin-map-fill"></i>
+                                    <span>
+                                        {RESORT_LOCATION.addressLines.map((line, i) => (
+                                            <span key={i} className="d-block">{line}</span>
+                                        ))}
+                                    </span>
+                                </address>
 
-                                <div className="d-flex flex-column gap-2 mt-auto">
-                                    <a
-                                        href={RESORT_LOCATION.mapUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="pd-loc-btn pd-loc-btn-light"
-                                    >
-                                        <i className="bi bi-map-fill"></i>
-                                        Open in Maps
-                                    </a>
-                                    <a
-                                        href={DIRECTIONS_URL}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="pd-loc-btn pd-loc-btn-outline"
-                                    >
-                                        <i className="bi bi-signpost-split-fill"></i>
-                                        Get Directions
-                                    </a>
-                                </div>
+                               
+
+                               
                             </div>
                         </div>
 
@@ -886,7 +876,7 @@ const PackageDetails = () => {
                     to { opacity: 1; transform: translateY(0); }
                 }
 
-                /* ✅ Price list (ছবির format) */
+                /* ✅ Price list */
                 .price-list { display: flex; flex-direction: column; }
                 .price-row {
                     display: flex;
@@ -924,6 +914,22 @@ const PackageDetails = () => {
                     align-items: center;
                     justify-content: center;
                     font-size: 1.6rem;
+                }
+                .pd-loc-address {
+                    display: flex;
+                    align-items: flex-start;
+                    gap: 10px;
+                    margin: 0;
+                    font-style: normal;
+                    color: rgba(255, 255, 255, 0.85);
+                    font-size: 0.92rem;
+                    line-height: 1.6;
+                }
+                .pd-loc-address i {
+                    color: #FFB25B;
+                    font-size: 1rem;
+                    margin-top: 3px;
+                    flex-shrink: 0;
                 }
                 .pd-loc-coords {
                     display: inline-flex;

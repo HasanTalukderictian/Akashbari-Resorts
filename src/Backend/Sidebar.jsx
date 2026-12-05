@@ -15,6 +15,7 @@ const MENU_ITEMS = [
     { id: 'sister', label: 'Sister Concerns', icon: 'bi-diagram-3-fill', path: '/admin-sister', module: 'partners' },
     { id: 'events', label: 'Events', icon: 'bi-calendar-event-fill', path: '/admin-events', module: 'events' },
     { id: 'teams', label: 'Teams', icon: 'bi-person-lines-fill', path: '/admin-team', module: 'team' },
+    { id: 'teamqr', label: 'Team QR Codes', icon: 'bi-qr-code', path: '/team-qr', module: 'team' }, // ✅ নতুন
     { id: 'FAQ', label: 'FAQ', icon: 'bi-question-circle-fill', path: '/admin-faq', module: 'faq' },
     { id: 'JOB', label: 'Job', icon: 'bi-briefcase-fill', path: '/admin-job', module: 'jobs' },
     { id: 'INVESTQUERY', label: 'Invest Query', icon: 'bi-cash-coin', path: '/admin-investquery', module: 'investment_query' },

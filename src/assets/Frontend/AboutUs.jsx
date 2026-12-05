@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Header from './Common/Header';
 import Footer from './Common/Footer';
 import '../css/about.css';
@@ -10,12 +11,16 @@ import {
     faHeart,
     faEnvelope,
     faPhone,
-    faQuoteLeft
+    faQuoteLeft,
+    faAddressBook,
+    faShareAlt,
+    faUsers,
+    faBriefcase,
+    faCheck
 } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 
 // API URL + storage image URL — config/api.js থেকে
-// ⚠️ path: InvestmentForm.jsx যেখান থেকে '../../Config/api' import করে, এই ফাইলও একই folder এ থাকলে এটাই ঠিক
 import { API_BASE_URL, storageUrl } from '../../Config/api';
 
 import king3 from '../image/section/Blog/hotle.jpeg';
@@ -32,6 +37,9 @@ const brandDark = '#3d1f0a';       // hover / darker
 const brandTint = '#f6eee9';       // হালকা background
 const DEFAULT_COMPANY = 'Akashbari Global Services';
 const DEFAULT_TEAM = 'Our Team';
+
+// Profile থেকে "View Full Team" চাপলে এই page এ যাবে
+const ABOUT_PATH = '/about';
 
 // Placeholder (via.placeholder.com বন্ধ হয়ে গেছে)
 const makePlaceholder = (text) =>
@@ -56,6 +64,34 @@ const toWhatsAppLink = (phone) => {
     return `https://wa.me/${digits}`;
 };
 
+// ---------- vCard (Save Contact) ----------
+const vcfEscape = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n');
+
+const downloadVCard = (member) => {
+    const lines = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `FN:${vcfEscape(member.name)}`,
+        `N:${vcfEscape(member.name)};;;;`,
+        member.designation && `TITLE:${vcfEscape(member.designation)}`,
+        `ORG:${vcfEscape(member.company || DEFAULT_COMPANY)}`,
+        member.phone && `TEL;TYPE=CELL:${member.phone}`,
+        member.email && `EMAIL;TYPE=INTERNET:${member.email}`,
+        `URL:${window.location.href}`,
+        'END:VCARD',
+    ].filter(Boolean);
+
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/vcard;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(member.name || 'contact').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-')}.vcf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 // ---------- Team অনুযায়ী group (API যে order এ দেয় সেই order থাকবে) ----------
 const groupByTeam = (members) =>
     members.reduce((groups, member) => {
@@ -67,8 +103,6 @@ const groupByTeam = (members) =>
     }, []);
 
 // ---------- পদ অনুযায়ী ক্রম (উপরের পদ আগে) ----------
-// নতুন পদ লাগলে সঠিক জায়গায় একটা লাইন যোগ করুন
-// প্রতিটা লাইনে: [মূল নাম, ...একই পদের অন্য বানান]
 const DESIGNATION_ORDER = [
     ['chairman'],
     ['managing director', 'md'],
@@ -90,25 +124,19 @@ const DESIGNATION_ORDER = [
 
 const normalize = (text) => (text || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-// সব বানান → rank (0 = সবচেয়ে উপরে)
 const RANK_MAP = new Map(
     DESIGNATION_ORDER.flatMap((aliases, rank) => aliases.map((a) => [a, rank]))
 );
-// লম্বা নাম আগে, যাতে "assistant manager" কে "manager" না ধরে
 const ALIASES_BY_LENGTH = [...RANK_MAP.keys()].sort((a, b) => b.length - a.length);
 
 const getRank = (designation) => {
     const d = normalize(designation);
     if (RANK_MAP.has(d)) return RANK_MAP.get(d);
-
-    // "Sales Executive" → "executive", "Branch Manager" → "manager"
     const alias = ALIASES_BY_LENGTH.find((a) => d.endsWith(' ' + a));
-    return alias ? RANK_MAP.get(alias) : Infinity; // অচেনা পদ → সবার শেষে
+    return alias ? RANK_MAP.get(alias) : Infinity;
 };
 
 // ---------- Serial অনুযায়ী ক্রম ----------
-// 1. Admin থেকে Serial No দেওয়া থাকলে → 1, 2, 3… ক্রমে (সবার আগে)
-// 2. Serial না থাকলে বা একই serial হলে → পদ অনুযায়ী (Manager → Assistant Manager → …)
 const serialOf = (member) => {
     const n = parseInt(member.serial_number, 10);
     return Number.isFinite(n) && n > 0 ? n : Infinity;
@@ -124,14 +152,11 @@ const sortMembers = (members) =>
         const rb = getRank(b.designation);
         if (ra !== rb) return ra - rb;
 
-        // দুজনই অচেনা পদ হলে পদের নাম অনুযায়ী A-Z
         if (ra === Infinity) return normalize(a.designation).localeCompare(normalize(b.designation));
         return 0;
     });
 
 // ---------- Leadership (Chairman + Managing Director) ----------
-// ⚠️ Chairman এর নাম আর বক্তব্য আসলটা দিয়ে বদলে দিন
-// focus = ছবির কোন অংশ দেখাবে ('center 0%' = একদম উপর, 'center 50%' = মাঝখান)
 const LEADERS = [
     {
         key: 'chairman',
@@ -180,7 +205,7 @@ const INVEST_POINTS = [
     'Social Networking'
 ];
 
-// ---------- Leader Card (বাঁয়ে ছবি — পুরো উচ্চতা, ডানে বক্তব্য) ----------
+// ---------- Leader Card ----------
 const LeaderCard = ({ leader }) => (
     <article className="ld-card">
         <div className="ld-photo">
@@ -216,7 +241,6 @@ const TeamCard = ({ member }) => {
 
     return (
         <div className="ag-card">
-            {/* Left: Photo */}
             <div className="ag-photo">
                 <img
                     src={getMemberImage(member.image)}
@@ -246,7 +270,6 @@ const TeamCard = ({ member }) => {
                 )}
             </div>
 
-            {/* Right: Info */}
             <div className="ag-info">
                 <div className="ag-info-top">
                     <div className="ag-badge">
@@ -301,17 +324,350 @@ const TeamCard = ({ member }) => {
     );
 };
 
+// =====================================================================
+// ✅ QR Profile — QR scan করলে শুধু এই member এর profile (mobile business card)
+// =====================================================================
+const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
+    const [shared, setShared] = useState(false);
+
+    const company = member?.company || DEFAULT_COMPANY;
+    const [first, ...rest] = company.trim().split(/\s+/);
+
+    const handleShare = async () => {
+        const url = window.location.href;
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    title: member.name,
+                    text: `${member.name}${member.designation ? ' — ' + member.designation : ''}`,
+                    url,
+                });
+            } catch { /* user cancel করলে কিছু না */ }
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(url);
+            setShared(true);
+            setTimeout(() => setShared(false), 2000);
+        } catch { /* ignore */ }
+    };
+
+    let content;
+
+    if (loading) {
+        content = (
+            <div className="mp-card mp-state">
+                <div className="spinner-border" role="status" style={{ color: brandColor }}>
+                    <span className="visually-hidden">Loading...</span>
+                </div>
+                <p className="mt-3 mb-0 text-muted">Loading profile...</p>
+            </div>
+        );
+    } else if (error) {
+        content = (
+            <div className="mp-card mp-state">
+                <p className="text-danger mb-3">⚠️ {error}</p>
+                <button className="mp-btn mp-btn-solid" onClick={onRetry}>Retry</button>
+            </div>
+        );
+    } else if (!member) {
+        content = (
+            <div className="mp-card mp-state">
+                <div className="mp-state-icon"><FontAwesomeIcon icon={faUsers} /></div>
+                <h2 className="mp-name" style={{ fontSize: '1.3rem' }}>Profile not found</h2>
+                <p className="text-muted mb-4">This team member is no longer available.</p>
+                <button className="mp-btn mp-btn-solid" onClick={onViewAll}>
+                    <FontAwesomeIcon icon={faUsers} /> View Our Team
+                </button>
+            </div>
+        );
+    } else {
+        content = (
+            <div className="mp-card">
+                {/* Company badge */}
+                <div className="mp-company">
+                    {COMPANY_LOGO ? (
+                        <img src={COMPANY_LOGO} alt="" className="mp-company-logo" />
+                    ) : (
+                        <span className="mp-company-mark">{first.charAt(0).toUpperCase()}</span>
+                    )}
+                    <span className="mp-company-text">
+                        <strong>{first.toUpperCase()}</strong>
+                        {rest.length > 0 && <small>{rest.join(' ').toUpperCase()}</small>}
+                    </span>
+                </div>
+
+                {/* Photo */}
+                <div className="mp-photo">
+                    <img
+                        src={getMemberImage(member.image)}
+                        alt={member.name}
+                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = MEMBER_PLACEHOLDER; }}
+                    />
+                </div>
+
+                <h1 className="mp-name">{member.name}</h1>
+                {member.designation && <div className="mp-desig">{member.designation}</div>}
+
+                {(member.department || member.team_name) && (
+                    <div className="mp-tags">
+                        {member.department && (
+                            <span className="mp-tag"><FontAwesomeIcon icon={faBriefcase} /> {member.department}</span>
+                        )}
+                        {member.team_name && (
+                            <span className="mp-tag"><FontAwesomeIcon icon={faUsers} /> {member.team_name}</span>
+                        )}
+                    </div>
+                )}
+
+                {/* Quick actions */}
+                {(member.phone || member.email) && (
+                    <div className="mp-actions">
+                        {member.phone && (
+                            <a href={`tel:${member.phone}`} className="mp-action">
+                                <span className="mp-action-ico"><FontAwesomeIcon icon={faPhone} /></span>
+                                Call
+                            </a>
+                        )}
+                        {member.phone && (
+                            <a href={toWhatsAppLink(member.phone)} target="_blank" rel="noopener noreferrer" className="mp-action">
+                                <span className="mp-action-ico mp-wa"><FontAwesomeIcon icon={faWhatsapp} /></span>
+                                WhatsApp
+                            </a>
+                        )}
+                        {member.email && (
+                            <a href={`mailto:${member.email}`} className="mp-action">
+                                <span className="mp-action-ico"><FontAwesomeIcon icon={faEnvelope} /></span>
+                                Email
+                            </a>
+                        )}
+                    </div>
+                )}
+
+                {/* Contact details */}
+                {(member.phone || member.email) && (
+                    <ul className="mp-list">
+                        {member.phone && (
+                            <li>
+                                <a href={`tel:${member.phone}`}>
+                                    <span className="mp-list-ico"><FontAwesomeIcon icon={faPhone} /></span>
+                                    <span className="mp-list-text">
+                                        <small>Mobile</small>
+                                        <strong>{member.phone}</strong>
+                                    </span>
+                                </a>
+                            </li>
+                        )}
+                        {member.email && (
+                            <li>
+                                <a href={`mailto:${member.email}`}>
+                                    <span className="mp-list-ico"><FontAwesomeIcon icon={faEnvelope} /></span>
+                                    <span className="mp-list-text">
+                                        <small>Email</small>
+                                        <strong className="mp-break">{member.email}</strong>
+                                    </span>
+                                </a>
+                            </li>
+                        )}
+                    </ul>
+                )}
+
+                {/* Save + Share */}
+                <div className="mp-btns">
+                    <button className="mp-btn mp-btn-solid" onClick={() => downloadVCard(member)}>
+                        <FontAwesomeIcon icon={faAddressBook} /> Save Contact
+                    </button>
+                    <button className="mp-btn mp-btn-outline" onClick={handleShare}>
+                        <FontAwesomeIcon icon={shared ? faCheck : faShareAlt} /> {shared ? 'Link Copied' : 'Share'}
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="mp-page">
+            <div className="mp-hero" />
+            <div className="mp-wrap">
+                {content}
+
+               
+            </div>
+
+            <style>{`
+                @keyframes mpUp {
+                    from { opacity: 0; transform: translateY(30px); }
+                    to   { opacity: 1; transform: translateY(0); }
+                }
+                .mp-page {
+                    background: #f7f5f1;
+                    min-height: 100vh;
+                    padding-bottom: 48px;
+                }
+                .mp-hero {
+                    height: 260px;
+                    background:
+                        radial-gradient(circle at 20% 20%, rgba(255,255,255,0.10), transparent 45%),
+                        radial-gradient(circle at 85% 70%, rgba(255,255,255,0.08), transparent 40%),
+                        linear-gradient(135deg, ${brandColor} 0%, ${brandDark} 100%);
+                }
+                .mp-wrap {
+                    position: relative;
+                    z-index: 1;
+                    max-width: 460px;
+                    margin: -110px auto 0;
+                    padding: 0 16px;
+                }
+                .mp-card {
+                    background: #fff;
+                    border-radius: 24px;
+                    padding: 22px 22px 24px;
+                    text-align: center;
+                    box-shadow: 0 20px 50px rgba(61, 31, 10, 0.18);
+                    animation: mpUp 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+                }
+                .mp-state { padding: 48px 22px; }
+                .mp-state-icon {
+                    width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%;
+                    display: flex; align-items: center; justify-content: center;
+                    background: ${brandTint}; color: ${brandColor}; font-size: 26px;
+                }
+
+                .mp-company {
+                    display: inline-flex; align-items: center; gap: 8px;
+                    padding: 4px 12px 4px 8px; margin-bottom: 18px;
+                    border: 1px solid ${brandColor}; border-radius: 8px; line-height: 1.1;
+                }
+                .mp-company-logo { width: 22px; height: 22px; object-fit: contain; }
+                .mp-company-mark {
+                    width: 20px; height: 20px; border-radius: 4px;
+                    background: ${brandColor}; color: #fff; font-size: 11px; font-weight: 800;
+                    display: inline-flex; align-items: center; justify-content: center;
+                }
+                .mp-company-text { display: flex; flex-direction: column; text-align: left; }
+                .mp-company-text strong { font-size: 11px; font-weight: 800; color: #1d1d1d; letter-spacing: 0.3px; }
+                .mp-company-text small { font-size: 8px; font-weight: 600; color: ${brandColor}; letter-spacing: 0.4px; }
+
+                .mp-photo {
+                    width: 150px; height: 150px; margin: 0 auto;
+                    border-radius: 50%; overflow: hidden;
+                    border: 5px solid #fff;
+                    box-shadow: 0 0 0 4px ${brandColor}, 0 12px 28px rgba(61, 31, 10, 0.25);
+                    background: ${brandTint};
+                }
+                .mp-photo img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+
+                .mp-name {
+                    font-size: 1.6rem; font-weight: 800; color: #1d1d1d;
+                    margin: 18px 0 4px; line-height: 1.25;
+                }
+                .mp-desig { color: ${brandColor}; font-weight: 700; font-size: 1rem; }
+
+                .mp-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+                .mp-tag {
+                    display: inline-flex; align-items: center; gap: 6px;
+                    background: ${brandTint}; color: ${brandColor};
+                    font-size: 0.75rem; font-weight: 600;
+                    padding: 5px 12px; border-radius: 999px;
+                }
+
+                .mp-actions {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+                    gap: 10px;
+                    margin: 22px 0 18px;
+                }
+                .mp-action {
+                    display: flex; flex-direction: column; align-items: center; gap: 8px;
+                    padding: 14px 6px; border-radius: 16px;
+                    background: ${brandTint}; color: ${brandDark} !important;
+                    text-decoration: none; font-size: 0.8rem; font-weight: 700;
+                    transition: transform 0.2s ease, box-shadow 0.2s ease;
+                }
+                .mp-action:hover { transform: translateY(-3px); box-shadow: 0 8px 18px rgba(61, 31, 10, 0.15); }
+                .mp-action:active { transform: scale(0.96); }
+                .mp-action-ico {
+                    width: 44px; height: 44px; border-radius: 50%;
+                    display: flex; align-items: center; justify-content: center;
+                    background: ${brandColor}; color: #fff; font-size: 17px;
+                }
+                .mp-action-ico.mp-wa { background: #25D366; font-size: 20px; }
+
+                .mp-list { list-style: none; padding: 0; margin: 0 0 20px; text-align: left; }
+                .mp-list li + li { border-top: 1px dashed ${brandColor}26; }
+                .mp-list a {
+                    display: flex; align-items: center; gap: 14px;
+                    padding: 12px 4px; text-decoration: none; color: inherit;
+                }
+                .mp-list-ico {
+                    width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+                    display: flex; align-items: center; justify-content: center;
+                    background: ${brandTint}; color: ${brandColor}; font-size: 15px;
+                }
+                .mp-list-text { display: flex; flex-direction: column; min-width: 0; }
+                .mp-list-text small { font-size: 0.72rem; color: #8a6a55; }
+                .mp-list-text strong { font-size: 0.95rem; color: #1d1d1d; font-weight: 600; }
+                .mp-break { overflow-wrap: anywhere; }
+
+                .mp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+                .mp-btn {
+                    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+                    padding: 13px 14px; border-radius: 999px;
+                    font-size: 0.9rem; font-weight: 700; cursor: pointer;
+                    transition: all 0.2s ease;
+                }
+                .mp-btn-solid { background: ${brandColor}; color: #fff; border: 2px solid ${brandColor}; }
+                .mp-btn-solid:hover { background: ${brandDark}; border-color: ${brandDark}; }
+                .mp-btn-outline { background: #fff; color: ${brandColor}; border: 2px solid ${brandColor}; }
+                .mp-btn-outline:hover { background: ${brandTint}; }
+
+                .mp-more {
+                    display: block; width: 100%; margin-top: 18px;
+                    background: transparent; border: none;
+                    color: ${brandColor}; font-weight: 700; font-size: 0.9rem;
+                    padding: 10px; cursor: pointer; text-decoration: underline;
+                    text-underline-offset: 4px;
+                }
+
+                @media (max-width: 400px) {
+                    .mp-hero { height: 220px; }
+                    .mp-card { padding: 20px 16px 20px; }
+                    .mp-photo { width: 130px; height: 130px; }
+                    .mp-name { font-size: 1.4rem; }
+                    .mp-btns { grid-template-columns: 1fr; }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .mp-card { animation: none; }
+                }
+            `}</style>
+        </div>
+    );
+};
+
 const AboutUs = () => {
     const [teamMembers, setTeamMembers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    const location = useLocation();
+    const navigate = useNavigate();
+
+    // ✅ QR → member id
+    //    নতুন link: /team/6            (useParams থেকে — কেউ মুছতে পারবে না)
+    //    পুরনো link: /about?member=6   (page খোলার মুহূর্তেই ধরে রাখি)
+    const { memberId } = useParams();
+    const [queryMemberId, setQueryMemberId] = useState(
+        () => new URLSearchParams(window.location.search).get('member')
+    );
+    const targetMemberId = memberId || queryMemberId;
+
     // ✅ Scroll animation এর জন্য
     const pageRef = useRef(null);
 
+    // Profile ↔ পুরো page বদলালেও উপর থেকে শুরু
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'instant' });
-    }, []);
+    }, [targetMemberId]);
 
     const fetchTeamMembers = async (signal) => {
         try {
@@ -323,7 +679,6 @@ const AboutUs = () => {
                 headers: { Accept: 'application/json' },
             });
 
-            // Server error হলে HTML আসতে পারে, তাই json() fail করলেও crash করবে না
             const result = await response.json().catch(() => ({}));
 
             if (response.ok && result.status === true) {
@@ -332,7 +687,7 @@ const AboutUs = () => {
                 setError(result.message || 'Failed to fetch team members');
             }
         } catch (err) {
-            if (err.name === 'AbortError') return; // page ছেড়ে গেলে
+            if (err.name === 'AbortError') return;
             console.error('Error fetching team members:', err);
             setError('Network error. Please check your connection.');
         } finally {
@@ -346,8 +701,7 @@ const AboutUs = () => {
         return () => controller.abort();
     }, []);
 
-    // ✅ Scroll reveal — element screen এ এলে animate হবে
-    // team load হওয়ার পর নতুন card গুলোও ধরবে
+    // ✅ Scroll reveal
     useEffect(() => {
         if (!pageRef.current) return;
 
@@ -372,7 +726,28 @@ const AboutUs = () => {
 
         items.forEach((el) => observer.observe(el));
         return () => observer.disconnect();
-    }, [loading, error, teamMembers.length]);
+    }, [loading, error, teamMembers.length, targetMemberId]);
+
+    // ✅ QR থেকে এলে → শুধু profile দেখাবে
+    if (targetMemberId) {
+        const member = teamMembers.find((m) => String(m.id) === String(targetMemberId));
+        return (
+            <>
+                <Header />
+                <MemberProfile
+                    member={member}
+                    loading={loading}
+                    error={error}
+                    onRetry={() => fetchTeamMembers()}
+                    onViewAll={() => {
+                        setQueryMemberId(null);
+                        navigate(ABOUT_PATH);
+                    }}
+                />
+                <Footer />
+            </>
+        );
+    }
 
     const teamGroups = groupByTeam(teamMembers);
 
@@ -489,7 +864,7 @@ const AboutUs = () => {
                     </div>
                 </section>
 
-                {/* ========== LEADERSHIP SECTION (Chairman + MD পাশাপাশি) ========== */}
+                {/* ========== LEADERSHIP SECTION ========== */}
                 <section className="ceo-section py-5" style={{ backgroundColor: '#ffffff' }}>
                     <div className="container">
                         <div className="text-center mb-5 ab-reveal ab-up">
@@ -512,7 +887,6 @@ const AboutUs = () => {
                             </p>
                         </div>
 
-                        {/* Chairman + Managing Director */}
                         <div className="ld-grid">
                             {LEADERS.map((leader, i) => (
                                 <div
@@ -525,7 +899,6 @@ const AboutUs = () => {
                             ))}
                         </div>
 
-                        {/* Vision / Mission / Goal */}
                         <div className="row g-3 mt-4 pt-2">
                             {VALUES.map((v, i) => (
                                 <div
@@ -565,7 +938,7 @@ const AboutUs = () => {
                             </div>
                             <h2 className="team-title">
                                 The Passionate <span style={{ color: brandColor }}>People Behind</span><br />
-                                Your Perfect Stay
+                                Your Secured Invest
                             </h2>
                             <p className="team-subtitle" style={{ fontSize: '0.95rem' }}>
                                 Akashbari is supported by a dedicated team focused on creating a calm, welcoming environment.
@@ -600,7 +973,6 @@ const AboutUs = () => {
                                         <span className="ag-group-count">{group.members.length}</span>
                                     </div>
 
-                                    {/* Serial No অনুযায়ী 1, 2, 3… — serial না থাকলে পদ অনুযায়ী */}
                                     <div className="ag-grid">
                                         {sortMembers(group.members).map((member, i) => (
                                             <div
@@ -672,7 +1044,6 @@ const AboutUs = () => {
                 .ab-right { transform: translateX(45px); }
                 .ab-reveal.is-visible { opacity: 1; transform: none; }
 
-                /* তালিকার item — একটার পর একটা */
                 .ab-li {
                     opacity: 0;
                     transform: translateX(-18px);
@@ -682,7 +1053,6 @@ const AboutUs = () => {
                 .is-visible .ab-li { opacity: 1; transform: none; }
                 .ab-li:hover { color: ${brandColor} !important; }
 
-                /* Intro ছবি — ধীরে zoom in/out */
                 .ab-kenburns {
                     animation: abKenburns 16s ease-in-out infinite alternate;
                 }
@@ -714,7 +1084,6 @@ const AboutUs = () => {
                 .ld-wrap { display: flex; }
                 .ld-wrap > .ld-card { flex: 1; }
 
-                /* Card: বাঁয়ে ছবি, ডানে লেখা */
                 .ld-card {
                     display: grid;
                     grid-template-columns: 50% 50%;
@@ -732,7 +1101,6 @@ const AboutUs = () => {
                     box-shadow: 0 20px 44px rgba(94, 46, 16, 0.18);
                 }
 
-                /* ছবি: card এর বাঁ অংশের পুরো উচ্চতা জুড়ে */
                 .ld-photo {
                     position: relative;
                     overflow: hidden;
@@ -749,7 +1117,6 @@ const AboutUs = () => {
                 }
                 .ld-card:hover .ld-photo img { transform: scale(1.05); }
 
-                /* নিচে হালকা ছায়া — badge পরিষ্কার দেখাতে */
                 .ld-photo::after {
                     content: '';
                     position: absolute;
@@ -781,7 +1148,6 @@ const AboutUs = () => {
                 }
                 .is-visible .ld-role-badge { opacity: 1; transform: none; }
 
-                /* লেখার অংশ */
                 .ld-body {
                     display: flex;
                     flex-direction: column;
@@ -887,7 +1253,6 @@ const AboutUs = () => {
                 .ag-wrap { display: flex; }
                 .ag-wrap > .ag-card { flex: 1; }
 
-                /* Card */
                 .ag-card {
                     display: grid;
                     grid-template-columns: 50% 50%;
@@ -903,7 +1268,6 @@ const AboutUs = () => {
                     box-shadow: 0 16px 34px ${brandColor}33;
                 }
 
-                /* Photo — info panel এর নিচে 18px ঢুকে থাকে, তাই মাঝে কোনো gap থাকে না */
                 .ag-photo {
                     position: relative;
                     overflow: hidden;
@@ -921,7 +1285,6 @@ const AboutUs = () => {
                 }
                 .ag-card:hover .ag-photo img { transform: scale(1.06); }
 
-                /* Hover action buttons */
                 .ag-overlay {
                     position: absolute;
                     left: 0;
@@ -953,7 +1316,6 @@ const AboutUs = () => {
                 }
                 .ag-action:hover { transform: scale(1.12); background: var(--ag-brand-dark); }
 
-                /* Info panel */
                 .ag-info {
                     position: relative;
                     z-index: 1;
@@ -1042,19 +1404,15 @@ const AboutUs = () => {
                 .ag-email { overflow-wrap: anywhere; }
 
                 /* ---------- Responsive ---------- */
-
-                /* মাঝারি screen: card গুলো একটার নিচে একটা, কিন্তু ভেতরে আগের মতো পাশাপাশি */
                 @media (max-width: 1199px) {
                     .ld-grid { grid-template-columns: 1fr; max-width: 820px; margin: 0 auto; }
                     .ld-card { grid-template-columns: 38% 62%; min-height: 380px; }
                 }
 
-                /* Mobile এ পাশ থেকে না এসে নিচ থেকে আসবে */
                 @media (max-width: 991px) {
                     .ab-left, .ab-right { transform: translateY(35px); }
                 }
 
-                /* Mobile: ছবি উপরে, লেখা নিচে */
                 @media (max-width: 576px) {
                     .ld-card { grid-template-columns: 1fr; min-height: 0; }
                     .ld-photo { height: 380px; }
@@ -1072,13 +1430,11 @@ const AboutUs = () => {
                     .ag-contacts li { font-size: 0.78rem; gap: 8px; }
                 }
 
-                /* Touch device এ hover নেই */
                 @media (hover: none) {
                     .ag-card:hover,
                     .ld-card:hover { transform: none; }
                 }
 
-                /* Reduce motion setting চালু থাকলে animation বন্ধ */
                 @media (prefers-reduced-motion: reduce) {
                     .ab-reveal, .ab-li, .ld-role-badge, .ld-quote-icon {
                         opacity: 1 !important;
@@ -1093,16 +1449,7 @@ const AboutUs = () => {
                     }
                 }
 
-
-
-                                /* =========================================================
-                   Leadership — সব screen এ fit
-                   বড় monitor: দুটো card পাশাপাশি (পুরো width)
-                   Laptop: এক লাইনে একটা card, ছবি + লেখা পাশাপাশি
-                   Mobile: ছবি উপরে, লেখা নিচে
-                   ========================================================= */
-
-                /* Laptop / Desktop (default) — container এর পুরো width */
+                /* ========== Leadership — সব screen এ fit ========== */
                 .ld-grid {
                     grid-template-columns: 1fr;
                     max-width: none;
@@ -1120,11 +1467,10 @@ const AboutUs = () => {
                 .ld-quote {
                     font-size: clamp(0.98rem, 0.9rem + 0.3vw, 1.12rem);
                     line-height: 1.9;
-                    max-width: 68ch;   /* খুব লম্বা লাইন হলে পড়তে কষ্ট হয় */
+                    max-width: 68ch;
                 }
                 .ld-name { font-size: clamp(1.2rem, 1rem + 0.5vw, 1.45rem); }
 
-                /* দ্বিতীয় card (MD): লেখা বাঁয়ে, ছবি ডানে */
                 .ld-wrap:nth-child(even) .ld-card { grid-template-columns: 60% 40%; }
                 .ld-wrap:nth-child(even) .ld-photo { order: 2; }
                 .ld-wrap:nth-child(even) .ld-body {
@@ -1136,7 +1482,6 @@ const AboutUs = () => {
                     right: 16px;
                 }
 
-                /* বড় monitor (1400px+) — section চওড়া, দুটো card পাশাপাশি */
                 @media (min-width: 1400px) {
                     .ceo-section > .container {
                         max-width: min(1760px, 94vw);
@@ -1156,20 +1501,17 @@ const AboutUs = () => {
                     }
                 }
 
-                /* খুব বড় monitor (1920px+) */
                 @media (min-width: 1920px) {
                     .ld-card { min-height: 520px; }
                     .ld-body { padding: 52px 56px 46px; }
                 }
 
-                /* Tablet */
                 @media (max-width: 991px) {
                     .ld-card { grid-template-columns: 42% 58%; min-height: 360px; }
                     .ld-wrap:nth-child(even) .ld-card { grid-template-columns: 58% 42%; }
                     .ld-quote { line-height: 1.8; }
                 }
 
-                /* Mobile: ছবি উপরে, লেখা নিচে (দুই card এই একই রকম) */
                 @media (max-width: 576px) {
                     .ld-card,
                     .ld-wrap:nth-child(even) .ld-card {
@@ -1190,11 +1532,7 @@ const AboutUs = () => {
                         right: auto;
                     }
                 }
-            `}
-            
-              
-            
-            </style>
+            `}</style>
         </>
     );
 };

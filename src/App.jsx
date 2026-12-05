@@ -63,6 +63,7 @@ import JobQuery from './Backend/JobQuery'
 import InvestQuery from './Backend/InvestQuery'
 import AdminRoute from './assets/Frontend/AdminRoute'
 import VideoReview from './Backend/VideoReview'
+import TeamQrCodes from './Backend/TeamQrCodes'
 
 /* ---------- Google Analytics (GA4) — একবারই initialize ---------- */
 const GA_ID = 'G-FBHHGLQ9KQ'
@@ -120,6 +121,7 @@ const ADMIN_ROUTES = [
   { path: '/admin-sister', module: 'partners', element: <AdminSister /> },
   { path: '/admin-events', module: 'events', element: <Events /> },
   { path: '/admin-team', module: 'team', element: <Teamate /> },
+  { path: '/team-qr', module: 'team', element: <TeamQrCodes /> }, // ✅ এখন login + permission লাগবে
   { path: '/admin-faq', module: 'faq', element: <FqaSettings /> },
   { path: '/admin-job', module: 'jobs', element: <JobSettings /> },
   { path: '/admin-jobquery', module: 'job_applications', element: <JobQuery /> },
@@ -143,6 +145,7 @@ function App() {
 
         <Route path="/home" element={<Homepage />} />
         <Route path="/about" element={<AboutUs />} />
+        <Route path="/team/:memberId" element={<AboutUs />} /> {/* ✅ QR → member profile */}
         <Route path="/contact" element={<Contact />} />
         <Route path="/career" element={<Career />} />
         <Route path="/career/:id" element={<CareerDetails />} />
