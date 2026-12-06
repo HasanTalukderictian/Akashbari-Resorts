@@ -522,7 +522,7 @@ const AllEvents = () => {
                                 {typeof timeInfo === 'object' ? (
                                   <>
                                     <span className="ev-info-value">{timeInfo.date}</span>
-                                    <span className="ev-info-sub">{timeInfo.time}</span>
+                                   
                                   </>
                                 ) : (
                                   <span className="ev-info-value">{timeInfo || event.time}</span>

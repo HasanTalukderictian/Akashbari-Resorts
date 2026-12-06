@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import Header from './Common/Header';
 import Footer from './Common/Footer';
 import '../css/about.css';
@@ -15,8 +15,8 @@ import {
     faAddressBook,
     faShareAlt,
     faUsers,
-    faBriefcase,
-    faCheck
+    faCheck,
+    faMapMarkerAlt
 } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 
@@ -57,6 +57,10 @@ const LEADER_PLACEHOLDER = makePlaceholder('Photo');
 // Member এর ছবি: পুরো URL হলে সেটাই, শুধু path হলে storage URL বানাবে
 const getMemberImage = (image) => storageUrl(image) || MEMBER_PLACEHOLDER;
 
+// ---------- Phone helpers ----------
+// "+880 1335-075569" → "+8801335075569"
+const toTelLink = (phone) => `tel:${(phone || '').replace(/[^\d+]/g, '')}`;
+
 // 01XXXXXXXXX → 8801XXXXXXXXX (WhatsApp এর জন্য country code লাগে)
 const toWhatsAppLink = (phone) => {
     let digits = (phone || '').replace(/\D/g, '');
@@ -64,16 +68,133 @@ const toWhatsAppLink = (phone) => {
     return `https://wa.me/${digits}`;
 };
 
+// ---------- Text normalize ----------
+// "Back-Office", "Manager-HR", "  SALES  TEAM " — সব একভাবে মিলবে
+const normalize = (text) =>
+    (text || '').toLowerCase().replace(/[-_()&/,]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// ---------- পদ অনুযায়ী ক্রম (উপরের পদ আগে) ----------
+const DESIGNATION_ORDER = [
+    ['chairman'],
+    ['managing director', 'md'],
+    ['ceo', 'chief executive officer'],
+    ['vice president', 'vp'],
+    ['director'],
+    ['general manager', 'gm'],
+    ['deputy general manager', 'dgm'],
+    ['assistant general manager', 'agm'],
+    ['hod', 'head of department'],
+    ['senior manager', 'sr manager', 'sr. manager'],
+    ['manager', 'branch manager'],
+    ['deputy manager'],
+    ['assistant manager', 'asst manager', 'asst. manager'],
+    ['senior executive', 'sr executive', 'sr. executive'],
+    ['executive'],
+    ['junior executive', 'jr executive', 'jr. executive'],
+    ['officer'],
+    ['trainee', 'intern'],
+];
+
+const RANK_MAP = new Map(
+    DESIGNATION_ORDER.flatMap((aliases, rank) => aliases.map((a) => [normalize(a), rank]))
+);
+// লম্বা নাম আগে মিলাই — "general manager" যেন "manager" এর আগে ধরা পড়ে
+const ALIASES_BY_LENGTH = [...RANK_MAP.keys()].sort((a, b) => b.length - a.length);
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// "General Manager (Sales & Marketing)" → general manager, "Manager-HR" → manager
+const rankOfText = (text) => {
+    const d = normalize(text);
+    if (!d) return Infinity;
+    if (RANK_MAP.has(d)) return RANK_MAP.get(d);
+    const alias = ALIASES_BY_LENGTH.find((a) => new RegExp(`(^| )${escapeRegExp(a)}( |$)`).test(d));
+    return alias ? RANK_MAP.get(alias) : Infinity;
+};
+
+const isRankText = (text) => rankOfText(text) !== Infinity;
+
+// department আর designation — দুটোর মধ্যে যেটা বড় পদ সেটাই
+const getRank = (member) => Math.min(rankOfText(member.department), rankOfText(member.designation));
+
+// ---------- Role / Branch ----------
+// API তে: department = আসল পদ (Manager-HR, Vice President ...)
+//         designation = অফিস/ব্রাঞ্চ (Head Office, Mirpur ...)
+// designation এ পদ থাকলে (HOD, General Manager) → সেটা branch না
+const getRole = (member) => {
+    const dep = (member.department || '').trim();
+    const des = (member.designation || '').trim();
+    if (!dep) return des;
+    if (des && isRankText(des) && !isRankText(dep) && !normalize(dep).includes(normalize(des))) {
+        return `${des} - ${dep}`;          // "HOD - Marketing"
+    }
+    return dep;
+};
+
+const getBranch = (member) => {
+    const des = (member.designation || '').trim();
+    if (!member.department || !des || isRankText(des)) return '';
+    return des;                            // "Head Office", "Mirpur"
+};
+
+// ---------- Team এর ক্রম (About page এ এই order এ দেখাবে) ----------
+const TEAM_ORDER = [
+    { name: 'Management Team', aliases: ['management team', 'management'] },
+    { name: 'Team Leaders',    aliases: ['team leaders', 'team leader', 'leaders', 'leader'] },
+    { name: 'Sales Team',      aliases: ['sales team', 'sales'] },
+    { name: 'Back Office',     aliases: ['back office', 'backoffice', 'back office team'] },
+];
+
+const teamIndex = (teamName) => {
+    const n = normalize(teamName);
+    return TEAM_ORDER.findIndex((t) => t.aliases.includes(n));
+};
+
+// 1. Management Team → 2. Team Leaders → 3. Sales Team → 4. Back Office → বাকি সব
+const groupByTeam = (members) => {
+    const groups = members.reduce((acc, member) => {
+        const idx = teamIndex(member.team_name);
+        const key = idx >= 0 ? TEAM_ORDER[idx].name : (member.team_name?.trim() || DEFAULT_TEAM);
+        const existing = acc.find((g) => g.name === key);
+        if (existing) existing.members.push(member);
+        else acc.push({ name: key, order: idx >= 0 ? idx : Infinity, members: [member] });
+        return acc;
+    }, []);
+
+    return groups.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
+};
+
+// ---------- Serial অনুযায়ী ক্রম ----------
+const serialOf = (member) => {
+    const n = parseInt(member.serial_number, 10);
+    return Number.isFinite(n) && n > 0 ? n : Infinity;
+};
+
+// 1) serial_number ছোট আগে  2) বড় পদ আগে  3) বাকিরা API order এ
+const sortMembers = (members) =>
+    [...members].sort((a, b) => {
+        const sa = serialOf(a);
+        const sb = serialOf(b);
+        if (sa !== sb) return sa - sb;
+
+        const ra = getRank(a);
+        const rb = getRank(b);
+        if (ra !== rb) return ra - rb;
+
+        return 0;
+    });
+
 // ---------- vCard (Save Contact) ----------
 const vcfEscape = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n');
 
 const downloadVCard = (member) => {
+    const role = getRole(member);
     const lines = [
         'BEGIN:VCARD',
         'VERSION:3.0',
         `FN:${vcfEscape(member.name)}`,
         `N:${vcfEscape(member.name)};;;;`,
-        member.designation && `TITLE:${vcfEscape(member.designation)}`,
+        role && `TITLE:${vcfEscape(role)}`,
         `ORG:${vcfEscape(member.company || DEFAULT_COMPANY)}`,
         member.phone && `TEL;TYPE=CELL:${member.phone}`,
         member.email && `EMAIL;TYPE=INTERNET:${member.email}`,
@@ -91,70 +212,6 @@ const downloadVCard = (member) => {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-
-// ---------- Team অনুযায়ী group (API যে order এ দেয় সেই order থাকবে) ----------
-const groupByTeam = (members) =>
-    members.reduce((groups, member) => {
-        const key = member.team_name?.trim() || DEFAULT_TEAM;
-        const existing = groups.find((g) => g.name === key);
-        if (existing) existing.members.push(member);
-        else groups.push({ name: key, members: [member] });
-        return groups;
-    }, []);
-
-// ---------- পদ অনুযায়ী ক্রম (উপরের পদ আগে) ----------
-const DESIGNATION_ORDER = [
-    ['chairman'],
-    ['managing director', 'md'],
-    ['ceo', 'chief executive officer'],
-    ['director'],
-    ['general manager', 'gm'],
-    ['deputy general manager', 'dgm'],
-    ['assistant general manager', 'agm'],
-    ['senior manager', 'sr. manager', 'sr manager'],
-    ['manager', 'branch manager'],
-    ['deputy manager'],
-    ['assistant manager', 'asst. manager', 'asst manager'],
-    ['senior executive', 'sr. executive', 'sr executive'],
-    ['executive'],
-    ['junior executive', 'jr. executive', 'jr executive'],
-    ['officer'],
-    ['trainee', 'intern'],
-];
-
-const normalize = (text) => (text || '').toLowerCase().replace(/\s+/g, ' ').trim();
-
-const RANK_MAP = new Map(
-    DESIGNATION_ORDER.flatMap((aliases, rank) => aliases.map((a) => [a, rank]))
-);
-const ALIASES_BY_LENGTH = [...RANK_MAP.keys()].sort((a, b) => b.length - a.length);
-
-const getRank = (designation) => {
-    const d = normalize(designation);
-    if (RANK_MAP.has(d)) return RANK_MAP.get(d);
-    const alias = ALIASES_BY_LENGTH.find((a) => d.endsWith(' ' + a));
-    return alias ? RANK_MAP.get(alias) : Infinity;
-};
-
-// ---------- Serial অনুযায়ী ক্রম ----------
-const serialOf = (member) => {
-    const n = parseInt(member.serial_number, 10);
-    return Number.isFinite(n) && n > 0 ? n : Infinity;
-};
-
-const sortMembers = (members) =>
-    [...members].sort((a, b) => {
-        const sa = serialOf(a);
-        const sb = serialOf(b);
-        if (sa !== sb) return sa - sb;
-
-        const ra = getRank(a.designation);
-        const rb = getRank(b.designation);
-        if (ra !== rb) return ra - rb;
-
-        if (ra === Infinity) return normalize(a.designation).localeCompare(normalize(b.designation));
-        return 0;
-    });
 
 // ---------- Leadership (Chairman + Managing Director) ----------
 const LEADERS = [
@@ -238,6 +295,8 @@ const LeaderCard = ({ leader }) => (
 const TeamCard = ({ member }) => {
     const [first, ...rest] = (member.company || DEFAULT_COMPANY).trim().split(/\s+/);
     const hasContact = member.phone || member.email;
+    const role = getRole(member);
+    const branch = getBranch(member);
 
     return (
         <div className="ag-card">
@@ -252,7 +311,7 @@ const TeamCard = ({ member }) => {
                 {hasContact && (
                     <div className="ag-overlay">
                         {member.phone && (
-                            <a href={`tel:${member.phone}`} className="ag-action" aria-label={`Call ${member.name}`}>
+                            <a href={toTelLink(member.phone)} className="ag-action" aria-label={`Call ${member.name}`}>
                                 <FontAwesomeIcon icon={faPhone} />
                             </a>
                         )}
@@ -289,8 +348,13 @@ const TeamCard = ({ member }) => {
                     <h3 className="ag-name">{member.name}</h3>
 
                     <div className="ag-role">
-                        <span className="ag-designation">{member.designation}</span>
-                        {member.department && <span className="ag-dept">{member.department}</span>}
+                        {role && <span className="ag-designation">{role}</span>}
+                        {branch && (
+                            <span className="ag-dept">
+                                <FontAwesomeIcon icon={faMapMarkerAlt} className="me-1" />
+                                {branch}
+                            </span>
+                        )}
                     </div>
 
                     {hasContact && (
@@ -300,7 +364,7 @@ const TeamCard = ({ member }) => {
                                 {member.phone && (
                                     <li>
                                         <FontAwesomeIcon icon={faPhone} className="ag-ico" />
-                                        <a href={`tel:${member.phone}`}>{member.phone}</a>
+                                        <a href={toTelLink(member.phone)}>{member.phone}</a>
                                     </li>
                                 )}
                                 {member.phone && (
@@ -332,6 +396,8 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
 
     const company = member?.company || DEFAULT_COMPANY;
     const [first, ...rest] = company.trim().split(/\s+/);
+    const role = member ? getRole(member) : '';
+    const branch = member ? getBranch(member) : '';
 
     const handleShare = async () => {
         const url = window.location.href;
@@ -339,7 +405,7 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
             try {
                 await navigator.share({
                     title: member.name,
-                    text: `${member.name}${member.designation ? ' — ' + member.designation : ''}`,
+                    text: `${member.name}${role ? ' — ' + role : ''}`,
                     url,
                 });
             } catch { /* user cancel করলে কিছু না */ }
@@ -382,6 +448,9 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
             </div>
         );
     } else {
+        const teamIdx = teamIndex(member.team_name);
+        const teamLabel = teamIdx >= 0 ? TEAM_ORDER[teamIdx].name : member.team_name;
+
         content = (
             <div className="mp-card">
                 {/* Company badge */}
@@ -407,15 +476,15 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
                 </div>
 
                 <h1 className="mp-name">{member.name}</h1>
-                {member.designation && <div className="mp-desig">{member.designation}</div>}
+                {role && <div className="mp-desig">{role}</div>}
 
-                {(member.department || member.team_name) && (
+                {(branch || teamLabel) && (
                     <div className="mp-tags">
-                        {member.department && (
-                            <span className="mp-tag"><FontAwesomeIcon icon={faBriefcase} /> {member.department}</span>
+                        {branch && (
+                            <span className="mp-tag"><FontAwesomeIcon icon={faMapMarkerAlt} /> {branch}</span>
                         )}
-                        {member.team_name && (
-                            <span className="mp-tag"><FontAwesomeIcon icon={faUsers} /> {member.team_name}</span>
+                        {teamLabel && (
+                            <span className="mp-tag"><FontAwesomeIcon icon={faUsers} /> {teamLabel}</span>
                         )}
                     </div>
                 )}
@@ -424,7 +493,7 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
                 {(member.phone || member.email) && (
                     <div className="mp-actions">
                         {member.phone && (
-                            <a href={`tel:${member.phone}`} className="mp-action">
+                            <a href={toTelLink(member.phone)} className="mp-action">
                                 <span className="mp-action-ico"><FontAwesomeIcon icon={faPhone} /></span>
                                 Call
                             </a>
@@ -449,7 +518,7 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
                     <ul className="mp-list">
                         {member.phone && (
                             <li>
-                                <a href={`tel:${member.phone}`}>
+                                <a href={toTelLink(member.phone)}>
                                     <span className="mp-list-ico"><FontAwesomeIcon icon={faPhone} /></span>
                                     <span className="mp-list-text">
                                         <small>Mobile</small>
@@ -490,8 +559,6 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
             <div className="mp-hero" />
             <div className="mp-wrap">
                 {content}
-
-               
             </div>
 
             <style>{`
@@ -621,14 +688,6 @@ const MemberProfile = ({ member, loading, error, onRetry, onViewAll }) => {
                 .mp-btn-outline { background: #fff; color: ${brandColor}; border: 2px solid ${brandColor}; }
                 .mp-btn-outline:hover { background: ${brandTint}; }
 
-                .mp-more {
-                    display: block; width: 100%; margin-top: 18px;
-                    background: transparent; border: none;
-                    color: ${brandColor}; font-weight: 700; font-size: 0.9rem;
-                    padding: 10px; cursor: pointer; text-decoration: underline;
-                    text-underline-offset: 4px;
-                }
-
                 @media (max-width: 400px) {
                     .mp-hero { height: 220px; }
                     .mp-card { padding: 20px 16px 20px; }
@@ -649,11 +708,10 @@ const AboutUs = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const location = useLocation();
     const navigate = useNavigate();
 
     // ✅ QR → member id
-    //    নতুন link: /team/6            (useParams থেকে — কেউ মুছতে পারবে না)
+    //    নতুন link: /team/6            (useParams থেকে)
     //    পুরনো link: /about?member=6   (page খোলার মুহূর্তেই ধরে রাখি)
     const { memberId } = useParams();
     const [queryMemberId, setQueryMemberId] = useState(
@@ -682,7 +740,8 @@ const AboutUs = () => {
             const result = await response.json().catch(() => ({}));
 
             if (response.ok && result.status === true) {
-                setTeamMembers(result.data || []);
+                // শুধু active member দেখাবে
+                setTeamMembers((result.data || []).filter((m) => m.status !== false));
             } else {
                 setError(result.message || 'Failed to fetch team members');
             }
@@ -965,9 +1024,10 @@ const AboutUs = () => {
                                 </button>
                             </div>
                         ) : teamMembers.length > 0 ? (
-                            teamGroups.map((group) => (
+                            teamGroups.map((group, gi) => (
                                 <div key={group.name} className="ag-group">
                                     <div className="ag-group-head ab-reveal ab-up">
+                                        <span className="ag-group-no">{String(gi + 1).padStart(2, '0')}</span>
                                         <h3>{group.name}</h3>
                                         <span className="ag-group-line" />
                                         <span className="ag-group-count">{group.members.length}</span>
@@ -1207,13 +1267,27 @@ const AboutUs = () => {
                     background: #f7f5f1;
                 }
 
-                .ag-group + .ag-group { margin-top: 48px; }
+                .ag-group + .ag-group { margin-top: 56px; }
 
                 .ag-group-head {
                     display: flex;
                     align-items: center;
-                    gap: 16px;
+                    gap: 14px;
                     margin-bottom: 22px;
+                }
+                .ag-group-no {
+                    width: 38px;
+                    height: 38px;
+                    flex-shrink: 0;
+                    border-radius: 10px;
+                    background: var(--ag-brand);
+                    color: #fff;
+                    font-size: 0.85rem;
+                    font-weight: 800;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    box-shadow: 0 6px 14px ${brandColor}40;
                 }
                 .ag-group-head h3 {
                     margin: 0;
@@ -1377,8 +1451,10 @@ const AboutUs = () => {
                     align-items: center;
                     gap: 6px 8px;
                 }
-                .ag-designation { color: var(--ag-brand); font-weight: 700; font-size: 0.9rem; }
+                .ag-designation { color: var(--ag-brand); font-weight: 700; font-size: 0.9rem; line-height: 1.3; }
                 .ag-dept {
+                    display: inline-flex;
+                    align-items: center;
                     background: var(--ag-tint);
                     color: var(--ag-brand);
                     font-size: 0.72rem;
@@ -1421,6 +1497,10 @@ const AboutUs = () => {
                         border-left: none;
                         border-top: 4px solid ${brandColor};
                     }
+
+                    .ag-group-head { gap: 10px; }
+                    .ag-group-no { width: 32px; height: 32px; font-size: 0.78rem; }
+                    .ag-group-head h3 { font-size: 1.15rem; }
 
                     .ag-grid { grid-template-columns: 1fr; gap: 16px; }
                     .ag-card { grid-template-columns: 50% 50%; min-height: 260px; }

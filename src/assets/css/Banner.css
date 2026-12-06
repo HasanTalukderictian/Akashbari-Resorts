@@ -89,26 +89,27 @@
 }
 
 .banner-content-box {
-    background: rgba(26, 25, 25, 0.35);
-    backdrop-filter: blur(4px);
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: none;
+    box-shadow: none;
     padding: 50px 70px;
-    border-radius: 12px;
     text-align: center;
     color: #fff;
     max-width: 90%;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     pointer-events: auto;
-    border: 1px solid rgba(255, 255, 255, 0.1);
     opacity: 0;
     transform: translateX(-50px);
     /* বাম থেকে শুরু হবে */
 }
 
 
-/* ANIMATION: Left to Right entrance */
+/* box নেই, তাই লেখা যেন ছবির উপর পরিষ্কার পড়া যায় */
 
-.banner-content-box.animate-slide-in {
-    animation: slideFromLeft 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+.banner-content-box .subtitle,
+.banner-content-box .title {
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
 }
 
 @keyframes slideFromLeft {
