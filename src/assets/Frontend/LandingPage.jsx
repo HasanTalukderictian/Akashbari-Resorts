@@ -17,6 +17,8 @@ import Notice from "./Notice";
 import ProjectView from "./ProjectView";
 import OngoingView from "./OngoingView";
 import Sister from "./Sister";
+import PackageGraphTrend from "./PackageGraphTrend";
+import PackageGraphActual from "./PackageGraphActual";
 
 /*
  * কোন page এ কোন section দেখাবে (ক্রম অনুযায়ী)
@@ -173,7 +175,9 @@ const LandingPage = ({ view = "home", investmentOnly = false }) => {
         ),
         package: (
             <div key="package" ref={packageRef} id="package-section" className="lp-anchor">
-                <Packagegrap data={landingData.packages} />
+                {/* <Packagegrap data={landingData.packages} /> */}
+                <PackageGraphTrend data={landingData.packages} />
+                 {/* <PackageGraphActual data={landingData.packages} /> */}
             </div>
         ),
         owner: (

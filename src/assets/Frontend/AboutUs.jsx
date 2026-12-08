@@ -219,9 +219,9 @@ const LEADERS = [
         key: 'chairman',
         image: chairman,
         focus: 'center 20%',
-        name: 'Chairman Name',
+        name: 'Sharmin Sheikh Mitu',
         role: 'Chairman',
-        org: 'Akashbari Group',
+        org: 'Akashbari Hotels & Resorts',
         quote:
             'Our vision has always been to build something that lasts — a place where nature, comfort and trust come together. ' +
             'Every step we take is guided by our commitment to our guests, our investors and the communities we serve.',

@@ -480,24 +480,7 @@ const Faqpage = () => {
                         A short index of answers about the platform. Search by keyword or browse the full list below.
                     </p>
 
-                    {/* Search input */}
-                    <div style={styles.searchBox}>
-                        <div style={styles.searchIcon}>
-                            <IconSearch color={c.inkSecondary} />
-                        </div>
-                        <input
-                            type="text"
-                            placeholder="Search FAQs..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            onFocus={() => setIsSearchFocused(true)}
-                            onBlur={() => setIsSearchFocused(false)}
-                            style={{
-                                ...styles.searchInput,
-                                ...(isSearchFocused && styles.searchInputFocus)
-                            }}
-                        />
-                    </div>
+                   
                 </div>
 
                 {loading ? (
