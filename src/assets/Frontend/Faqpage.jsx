@@ -13,15 +13,6 @@ const IconChevron = ({ color, open, size = 14 }) => (
     </svg>
 );
 
-const IconPlus = ({ color, open }) => (
-    <svg
-        width="12" height="12" viewBox="0 0 12 12" fill="none"
-        style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)', transition: 'transform 0.3s cubic-bezier(0.4,0,0.2,1)' }}
-    >
-        <path d="M6 1.5V10.5M1.5 6H10.5" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-);
-
 const IconSlot = ({ color }) => (
     <svg width="46" height="46" viewBox="0 0 46 46" fill="none">
         <rect x="7" y="10" width="32" height="26" rx="1" stroke={color} strokeWidth="1.4" />
@@ -628,7 +619,7 @@ const Faqpage = () => {
                                                                         {faq.faq_question || 'Question not available'}
                                                                     </p>
                                                                     <span style={styles.innerIcon}>
-                                                                        <IconPlus color={isActive ? c.accent : c.inkSecondary} open={isActive} />
+                                                                        <IconChevron color={isActive ? c.accent : c.inkSecondary} open={isActive} size={12} />
                                                                     </span>
                                                                 </div>
 

@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import Header from './Common/Header';
 import Footer from './Common/Footer';
 import {
-  FaBuilding, FaMask, FaCamera, FaCocktail, FaBirthdayCake,
-  FaGem, FaPhoneAlt, FaTimes,
+  FaBuilding, FaMask, FaCamera, FaCocktail,
+  FaGem, FaTimes, FaCheckCircle,
 } from 'react-icons/fa';
 import { Modal } from 'react-bootstrap';
 
@@ -17,6 +17,12 @@ import 'swiper/css/navigation';
 // Membership icon — অন্য icon চাইলে শুধু এখানে বদলাও
 const MembershipIcon = FaGem;
 
+// ✅ Hero ছবির মাপ
+// HERO_IMG_HEIGHT_BOOST = 1.5 → আসল উচ্চতার চেয়ে 50% বেশি (ছবি চ্যাপ্টা/টানা হবে না, দুই পাশ সামান্য কাটবে)
+// HERO_IMG_TOP_GAP      = section এর উপর থেকে ছবি কত নিচে শুরু হবে
+const HERO_IMG_HEIGHT_BOOST = 1.5;
+const HERO_IMG_TOP_GAP = '60px';
+
 /* ---------- Colors (আগের মতোই) ---------- */
 const C = {
   bg: '#0B0A08',
@@ -29,6 +35,35 @@ const C = {
   muted: '#A79E8E',
   mutedDim: '#7A7266',
 };
+
+// ✅ Membership plans — Membership বাটনের নিচে দেখাবে
+//    নতুন plan যোগ / লেখা বদলাতে শুধু এখানে বদলান
+const MEMBERSHIPS = [
+  {
+    tier: 'Platinum',
+    club: 'Akashbari Holidays Club & Lounge',
+    years: 12,
+    eligible: 'Villa Stack Holders',
+    color: '#E4E1DA',
+    soft: 'rgba(228,225,218,0.12)',
+  },
+  {
+    tier: 'Gold',
+    club: 'Akashbari Club & Lounge',
+    years: 10,
+    eligible: 'Presidential Suites & Earth Shelter',
+    color: '#C9A15C',
+    soft: 'rgba(201,161,92,0.14)',
+  },
+  {
+    tier: 'Bronze',
+    club: 'Akashbari Club & Lounge',
+    years: 6,
+    eligible: 'Superior Deluxe & Executive Suite',
+    color: '#C98A55',
+    soft: 'rgba(201,138,85,0.14)',
+  },
+];
 
 const API_BASE_URL = import.meta.env.VITE_BASE_URL;
 const STORAGE_BASE = (API_BASE_URL || '').replace(/\/api\/?$/, '');
@@ -85,6 +120,42 @@ const SectionTitle = ({ eyebrow, title, subtitle }) => (
   </div>
 );
 
+// ✅ Membership plan — পাশাপাশি card (✓ icon সহ)
+const MembershipTiers = () => (
+  <div className="club-tiers">
+    <div className="club-tiers-label">
+      <span className="club-tiers-label-line" />
+      <span>Membership Plans</span>
+      <span className="club-tiers-label-line" />
+    </div>
+
+    <ul className="club-tier-list">
+      {MEMBERSHIPS.map((m, i) => (
+        <li
+          key={m.tier}
+          className="club-tier"
+          style={{ '--tier': m.color, '--tier-soft': m.soft, '--i': i }}
+        >
+          <div className="club-tier-top">
+            <span className="club-tier-check" aria-hidden="true">
+              <FaCheckCircle />
+            </span>
+            <span className="club-tier-years">{m.years} Years</span>
+          </div>
+
+          <h3 className="club-tier-name">{m.tier} Membership</h3>
+          <div className="club-tier-club">{m.club}</div>
+
+          <div className="club-tier-for">
+            <span>For</span>
+            {m.eligible}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 const Club = () => {
   const [showModal, setShowModal] = useState(false);
   const [clubInfo, setClubInfo] = useState(null);
@@ -92,6 +163,7 @@ const Club = () => {
   const [error, setError] = useState(null);
   const [galleryImages, setGalleryImages] = useState([]);
   const [galleryLoading, setGalleryLoading] = useState(true);
+  const [heroRatio, setHeroRatio] = useState(null); // ছবির আসল width / height
 
   // ✅ Scroll animation এর জন্য
   const pageRef = useRef(null);
@@ -104,11 +176,16 @@ const Club = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch(`${API_BASE_URL}/club-infos`);
+      const res = await fetch(`${API_BASE_URL}/club-infos`, {
+        headers: { Accept: 'application/json' },
+      });
       const result = await res.json();
 
-      if (result.success && Array.isArray(result.data) && result.data.length > 0) {
-        setClubInfo(result.data[0]);
+      // { data: [...] } অথবা { data: {...} } দুটোই সামলায়
+      const info = Array.isArray(result?.data) ? result.data[0] : result?.data;
+
+      if (result.success && info) {
+        setClubInfo(info);
       } else {
         setError('No club information found');
       }
@@ -123,7 +200,9 @@ const Club = () => {
   const fetchGallery = async () => {
     try {
       setGalleryLoading(true);
-      const res = await fetch(`${API_BASE_URL}/club-gallery`);
+      const res = await fetch(`${API_BASE_URL}/club-gallery`, {
+        headers: { Accept: 'application/json' },
+      });
       const result = await res.json();
       // { data: { data: [...] } } (paginated) অথবা { data: [...] } দুটোই সামলায়
       const list = result?.data?.data || (Array.isArray(result?.data) ? result.data : []);
@@ -169,7 +248,6 @@ const Club = () => {
   }, [loading, error, galleryLoading, galleryImages.length]);
 
   const clubName = clubInfo?.club_name || 'Akashbari Club';
-  const clubPhone = clubInfo?.club_phone;
 
   return (
     <>
@@ -188,7 +266,8 @@ const Club = () => {
             {/* ---------- 1. Club Info ---------- */}
             <section className="club-hero">
               <div className="container">
-                <div className="row align-items-center g-5">
+                {/* ছবি text এর সাথে উপরে মিলে শুরু হবে, ছবির আসল মাপ ঠিক থাকবে */}
+                <div className="row align-items-start g-5">
                   <div className="col-lg-6">
                     <span className="club-eyebrow cl-reveal cl-left" style={{ '--d': '0ms' }}>
                       Private Members' Lounge
@@ -206,20 +285,24 @@ const Club = () => {
                       <button className="club-btn club-btn-solid" onClick={() => setShowModal(true)}>
                         <MembershipIcon /> Membership
                       </button>
-                      {clubPhone && (
-                        <a href={`tel:${clubPhone}`} className="club-btn club-btn-outline">
-                          <FaPhoneAlt /> {clubPhone}
-                        </a>
-                      )}
                     </div>
                   </div>
 
-                  <div className="col-lg-6">
-                    <div className="club-hero-img cl-reveal cl-right" style={{ '--d': '200ms' }}>
+                  <div className="col-lg-6 club-hero-img-col">
+                    <div
+                      className="club-hero-img cl-reveal cl-right"
+                      style={{ '--d': '200ms', marginTop: HERO_IMG_TOP_GAP }}
+                    >
                       <img
                         className="cl-kenburns"
                         src={getImageUrl(clubInfo?.image, FALLBACK_CLUB_IMAGE, clubInfo?.updated_at)}
                         alt={clubName}
+                        // ছবি load হলে আসল অনুপাত নিয়ে 30% বেশি উঁচু করা হয়
+                        style={heroRatio ? { aspectRatio: `${heroRatio / HERO_IMG_HEIGHT_BOOST}` } : undefined}
+                        onLoad={(e) => {
+                          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                          if (w && h) setHeroRatio(w / h);
+                        }}
                         onError={(e) => {
                           console.error('Club image failed to load:', e.currentTarget.src);
                           e.currentTarget.onerror = null;
@@ -229,6 +312,9 @@ const Club = () => {
                     </div>
                   </div>
                 </div>
+
+                {/* ✅ Membership plan — পুরো চওড়া জুড়ে পাশাপাশি */}
+                <MembershipTiers />
               </div>
             </section>
 
@@ -340,11 +426,6 @@ const Club = () => {
           </p>
 
           <div className="club-modal-actions cl-modal-item" style={{ '--d': '500ms' }}>
-            {clubPhone && (
-              <a href={`tel:${clubPhone}`} className="club-btn club-btn-solid">
-                <FaPhoneAlt /> Call Us
-              </a>
-            )}
             <button className="club-btn club-btn-outline" onClick={() => setShowModal(false)}>
               Close
             </button>
@@ -392,6 +473,15 @@ const Club = () => {
         @keyframes club-glow {
           0%, 100% { box-shadow: 0 0 0 rgba(201,161,92,0); }
           50%      { box-shadow: 0 0 22px rgba(201,161,92,0.45); }
+        }
+        @keyframes club-tier-in {
+          from { opacity: 0; transform: translateY(24px); }
+          to   { opacity: 1; transform: none; }
+        }
+        @keyframes club-check-pop {
+          0%   { transform: scale(0.3); opacity: 0; }
+          70%  { transform: scale(1.2); opacity: 1; }
+          100% { transform: scale(1);   opacity: 1; }
         }
 
         /* Scroll reveal */
@@ -524,11 +614,146 @@ const Club = () => {
           border: 1px solid ${C.goldLine};
           box-shadow: 0 24px 60px rgba(0,0,0,0.5);
         }
+        /* ছবি চ্যাপ্টা/টানা হবে না — বাড়তি উচ্চতায় দুই পাশ থেকে সামান্য কাটবে */
         .club-hero-img img {
           display: block;
           width: 100%;
-          height: 560px;
+          height: auto;
           object-fit: cover;
+          object-position: center;
+        }
+
+        /* Desktop: text লম্বা হলে scroll করার সময় ছবি পাশে থেকে যাবে */
+        @media (min-width: 992px) {
+          .club-hero-img-col {
+            position: sticky;
+            top: 100px;
+          }
+        }
+
+        /* ---------- Membership plans (পাশাপাশি card) ---------- */
+        .club-tiers { margin-top: 70px; }
+
+        .club-tiers-label {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          margin-bottom: 26px;
+          font-size: 0.72rem;
+          letter-spacing: 0.3em;
+          text-transform: uppercase;
+          color: ${C.gold};
+          font-weight: 500;
+          white-space: nowrap;
+        }
+        .club-tiers-label-line {
+          flex: 1;
+          height: 1px;
+          background: linear-gradient(to left, ${C.goldLine}, transparent);
+        }
+        .club-tiers-label-line:last-child {
+          background: linear-gradient(to right, ${C.goldLine}, transparent);
+        }
+
+        .club-tier-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 20px;
+        }
+
+        .club-tier {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          padding: 24px 24px 22px;
+          border-radius: 14px;
+          background: linear-gradient(160deg, var(--tier-soft) 0%, ${C.panelAlt} 60%);
+          border: 1px solid ${C.goldSoft};
+          border-top: 3px solid var(--tier);
+          overflow: hidden;
+          transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+
+          /* page খুললেই একটার পর একটা নিচ থেকে উঠে আসবে */
+          animation: club-tier-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+          animation-delay: calc(500ms + var(--i) * 140ms);
+        }
+        .club-tier:hover {
+          transform: translateY(-6px);
+          border-color: var(--tier);
+          box-shadow: 0 18px 34px -18px var(--tier);
+        }
+
+        .club-tier-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 16px;
+        }
+        .club-tier-check {
+          display: flex;
+          font-size: 1.5rem;
+          color: var(--tier);
+          filter: drop-shadow(0 0 8px var(--tier-soft));
+          animation: club-check-pop 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+          animation-delay: calc(750ms + var(--i) * 140ms);
+        }
+        .club-tier-years {
+          padding: 3px 12px;
+          border-radius: 999px;
+          border: 1px solid var(--tier);
+          background: var(--tier-soft);
+          color: var(--tier);
+          font-size: 0.68rem;
+          font-weight: 600;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .club-page .club-tier-name {
+          font-family: 'Playfair Display', Georgia, serif;
+          font-size: 1.3rem;
+          font-weight: 700;
+          color: var(--tier);
+          margin: 0 0 6px;
+          line-height: 1.3;
+        }
+        .club-tier-club {
+          color: ${C.ivory};
+          font-size: 0.92rem;
+          line-height: 1.5;
+          margin-bottom: 16px;
+        }
+        .club-tier-for {
+          margin-top: auto;
+          padding-top: 14px;
+          border-top: 1px dashed ${C.goldSoft};
+          color: #CFC6B6;
+          font-size: 0.76rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          line-height: 1.6;
+        }
+        .club-tier-for span {
+          display: block;
+          color: ${C.mutedDim};
+          font-size: 0.66rem;
+          letter-spacing: 0.2em;
+          margin-bottom: 2px;
+        }
+
+        @media (max-width: 991px) {
+          .club-tiers { margin-top: 50px; }
+          .club-tier-list { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 576px) {
+          .club-tier-list { grid-template-columns: 1fr; gap: 14px; }
+          .club-tier { padding: 20px 18px 18px; }
+          .club-page .club-tier-name { font-size: 1.15rem; }
         }
 
         /* ---------- Sections ---------- */
@@ -764,20 +989,24 @@ const Club = () => {
         /* ---------- Responsive ---------- */
         @media (max-width: 991px) {
           .club-hero { padding: 60px 0; }
-          .club-hero-img img { height: 340px; }
           .club-section { padding: 64px 0; }
 
           /* Mobile এ পাশ থেকে না এসে নিচ থেকে আসবে */
           .cl-left, .cl-right { transform: translateY(30px); }
         }
         @media (max-width: 576px) {
-          .club-hero-img img { height: 260px; }
           .club-facility { height: 300px; }
           .club-service { padding: 22px; }
           .club-fab { right: 16px; bottom: 16px; padding: 11px 16px; }
           .club-fab span { display: none; }
           .club-modal-body { padding: 44px 20px 28px; }
           .club-modal h3 { font-size: 1.6rem; }
+
+        }
+
+        /* Mouse নেই এমন device এ hover এ সরবে না */
+        @media (hover: none) {
+          .club-tier:hover { transform: none; }
         }
 
         /* Reduce motion setting চালু থাকলে animation বন্ধ */
@@ -785,7 +1014,7 @@ const Club = () => {
           .cl-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
           .club-page .club-line { width: 60px !important; transition: none !important; }
           .cl-kenburns, .cl-modal-item, .club-modal-icon, .club-modal-year,
-          .club-fab, .club-fab::before { animation: none !important; }
+          .club-fab, .club-fab::before, .club-tier, .club-tier-check { animation: none !important; }
         }
       `}</style>
     </>

@@ -28,6 +28,32 @@ const Clubgallery = ({ theme: propsTheme }) => {
     const API_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_BASE_URL;
     const BASE_URL = API_URL.replace('/api', '');
 
+    // ✅ Login token — add / edit / delete এ লাগবে (route এ auth:sanctum আছে)
+    // ⚠️ Login এর সময় token যে key তে রাখেন সেটা প্রথমে বসান
+    const getToken = () =>
+        localStorage.getItem('token') ||
+        localStorage.getItem('auth_token') ||
+        localStorage.getItem('access_token') ||
+        sessionStorage.getItem('token') ||
+        '';
+
+    // FormData পাঠালে Content-Type দেবেন না — browser নিজে boundary সহ বসায়
+    const authHeaders = () => {
+        const token = getToken();
+        return {
+            Accept: 'application/json', // না দিলে Laravel 401 এ JSON এর বদলে redirect করতে চায়
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+        };
+    };
+
+    // 401 / 403 হলে পরিষ্কার message
+    const authErrorMessage = (status, result) => {
+        if (status === 401) return 'Session expired বা login নেই। আবার login করুন।';
+        if (status === 403) return 'এই কাজের permission নেই (club)।';
+        if (status === 422 && result?.errors) return Object.values(result.errors).flat().join('\n');
+        return result?.message || 'Operation failed';
+    };
+
     const theme = propsTheme || {
         isDarkMode,
         bg: isDarkMode ? '#1a1a2e' : '#f2edf3',
@@ -66,7 +92,9 @@ const Clubgallery = ({ theme: propsTheme }) => {
     const fetchGalleryImages = async (page = 1) => {
         try {
             setLoading(true);
-            const response = await fetch(`${API_BASE_URL}/club-gallery?page=${page}`);
+            const response = await fetch(`${API_BASE_URL}/club-gallery?page=${page}`, {
+                headers: { Accept: 'application/json' }
+            });
             const result = await response.json();
             
             console.log('API Response:', result);
@@ -142,13 +170,15 @@ const Clubgallery = ({ theme: propsTheme }) => {
         try {
             const response = await fetch(`${API_BASE_URL}/del-club-gallery/${id}`, {
                 method: 'DELETE',
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json'
-                }
+                headers: authHeaders()
             });
 
-            const result = await response.json();
+            const result = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                alert(authErrorMessage(response.status, result));
+                return;
+            }
 
             if (result.success) {
                 alert('Image deleted successfully!');
@@ -185,16 +215,21 @@ const Clubgallery = ({ theme: propsTheme }) => {
             
             if (isEdit && editId) {
                 url = `${API_BASE_URL}/edit-club-gallery/${editId}`;
-                method = 'POST';
-                formData.append('_method', 'PUT');
+                method = 'POST'; // route শুধু POST নেয় — তাই _method=PUT পাঠানো যাবে না
             }
             
             const response = await fetch(url, {
                 method: method,
+                headers: authHeaders(),
                 body: formData
             });
 
-            const result = await response.json();
+            const result = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                alert(authErrorMessage(response.status, result));
+                return;
+            }
 
             if (result.success) {
                 alert(isEdit ? 'Image updated successfully!' : 'Image uploaded successfully!');
