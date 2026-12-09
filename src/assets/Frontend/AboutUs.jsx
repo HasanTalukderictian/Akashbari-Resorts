@@ -139,10 +139,11 @@ const getBranch = (member) => {
 
 // ---------- Team এর ক্রম (About page এ এই order এ দেখাবে) ----------
 const TEAM_ORDER = [
-    { name: 'Management Team', aliases: ['management team', 'management'] },
-    { name: 'Team Leaders',    aliases: ['team leaders', 'team leader', 'leaders', 'leader'] },
-    { name: 'Sales Team',      aliases: ['sales team', 'sales'] },
-    { name: 'Back Office',     aliases: ['back office', 'backoffice', 'back office team'] },
+    { name: 'Management Team',  aliases: ['management team', 'management'] },
+    { name: 'Team Leaders',     aliases: ['team leaders', 'team leader', 'leaders', 'leader'] },
+    { name: 'Sales Team',       aliases: ['sales team', 'sales'] },
+    { name: 'Branch In-charge', aliases: ['branch in charge', 'branch incharge', 'branch in charges', 'branch incharges', 'in charge', 'incharge', 'branch in charge team'] },
+    { name: 'Back Office',      aliases: ['back office', 'backoffice', 'back office team'] },
 ];
 
 const teamIndex = (teamName) => {
@@ -150,7 +151,7 @@ const teamIndex = (teamName) => {
     return TEAM_ORDER.findIndex((t) => t.aliases.includes(n));
 };
 
-// 1. Management Team → 2. Team Leaders → 3. Sales Team → 4. Back Office → বাকি সব
+// 1. Management Team → 2. Team Leaders → 3. Sales Team → 4. Branch In-charge → 5. Back Office → বাকি সব
 const groupByTeam = (members) => {
     const groups = members.reduce((acc, member) => {
         const idx = teamIndex(member.team_name);

@@ -1,21 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { useSearchParams } from 'react-router-dom';
 
-/* ---------- small inline icons (no emoji, keeps the catalog feel consistent) ---------- */
+/* ---------- small inline icons ---------- */
 
-const IconSearch = ({ color }) => (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <circle cx="7" cy="7" r="5" stroke={color} strokeWidth="1.4" />
-        <line x1="10.8" y1="10.8" x2="14.5" y2="14.5" stroke={color} strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-);
-
-const IconChevron = ({ color, open }) => (
+const IconChevron = ({ color, open, size = 14 }) => (
     <svg
-        width="14" height="14" viewBox="0 0 14 14" fill="none"
+        width={size} height={size} viewBox="0 0 14 14" fill="none"
         style={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.3s cubic-bezier(0.4,0,0.2,1)' }}
     >
         <path d="M3 5.5L7 9.5L11 5.5" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+);
+
+const IconPlus = ({ color, open }) => (
+    <svg
+        width="12" height="12" viewBox="0 0 12 12" fill="none"
+        style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)', transition: 'transform 0.3s cubic-bezier(0.4,0,0.2,1)' }}
+    >
+        <path d="M6 1.5V10.5M1.5 6H10.5" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
     </svg>
 );
 
@@ -36,7 +39,7 @@ const IconMisfile = ({ color }) => (
     </svg>
 );
 
-/* ---------- design tokens: "card-catalog / reading room index" (শুধু light) ---------- */
+/* ---------- design tokens ---------- */
 
 const c = {
     bg: '#EDEAE1',
@@ -58,8 +61,10 @@ const fontDisplay = "'Fraunces', 'Iowan Old Style', Georgia, serif";
 const fontBody = "'IBM Plex Sans', -apple-system, 'Segoe UI', sans-serif";
 const fontMono = "'IBM Plex Mono', 'SF Mono', monospace";
 
-// প্রতিটা FAQ card এর মাঝে কত ms বিরতি
+// প্রতিটা category সারির মাঝে কত ms বিরতি
 const CARD_STEP_MS = 90;
+
+const pad2 = (n) => String(n).padStart(2, '0');
 
 /* ---------- screen size ---------- */
 
@@ -83,17 +88,30 @@ const useScreen = () => {
     return screen;
 };
 
-/* ---------- styles (screen অনুযায়ী) ---------- */
+/* ---------- styles ---------- */
 
 const buildStyles = (screen) => {
     const isMobile = screen === 'mobile';
     const isTablet = screen === 'tablet';
 
-    // প্রশ্নের সারির মাপ — উত্তরের বাম ফাঁক এগুলো থেকেই হিসাব হয়
+    // category সারির মাপ — ভেতরের প্রশ্নের বাম ফাঁক এগুলো থেকেই হিসাব হয়
     const qPadX = isMobile ? 16 : isTablet ? 24 : 30;
     const numWidth = 44;
     const qGap = isMobile ? 12 : isTablet ? 16 : 20;
-    const answerLeft = isMobile ? qPadX : qPadX + numWidth + qGap;
+    const bodyLeft = isMobile ? qPadX : qPadX + numWidth + qGap;
+
+    // ভেতরের প্রশ্নের নম্বরের জায়গা
+    const innerNumWidth = isMobile ? 26 : 32;
+    const innerGap = isMobile ? 10 : 14;
+
+    // grid-template-rows দিয়ে খোলা/বন্ধ — উচ্চতা লেখা অনুযায়ী নিজে বাড়ে
+    const collapse = {
+        display: 'grid',
+        gridTemplateRows: '0fr',
+        transition: 'grid-template-rows 0.4s cubic-bezier(0.4,0,0.2,1), opacity 0.3s ease',
+        opacity: 0
+    };
+    const expand = { gridTemplateRows: '1fr', opacity: 1 };
 
     return {
         container: {
@@ -102,7 +120,6 @@ const buildStyles = (screen) => {
             backgroundSize: '22px 22px',
             minHeight: '100vh',
             padding: isMobile ? '36px 12px 60px' : isTablet ? '56px 16px 80px' : '72px 20px 100px',
-            transition: 'background-color 0.4s ease',
             fontFamily: fontBody,
             position: 'relative'
         },
@@ -122,7 +139,6 @@ const buildStyles = (screen) => {
             color: '#5e2e10',
             fontSize: isMobile ? '1.9rem' : isTablet ? '2.4rem' : '2.9rem',
             fontWeight: 600,
-            fontOpticalSizing: 'auto',
             marginBottom: isMobile ? '10px' : '14px',
             letterSpacing: '-0.02em',
             lineHeight: 1.12
@@ -130,56 +146,29 @@ const buildStyles = (screen) => {
         subtitle: {
             color: c.inkSecondary,
             fontSize: isMobile ? '0.92rem' : '1.02rem',
-            fontWeight: 400,
-            marginBottom: isMobile ? '22px' : '34px',
+            margin: 0,
             maxWidth: '550px',
             lineHeight: '1.65'
         },
-        searchBox: {
-            position: 'relative',
-            width: '100%'
-        },
-        searchInput: {
-            width: '100%',
-            boxSizing: 'border-box',
-            padding: isMobile ? '13px 16px 13px 42px' : '16px 20px 16px 48px',
-            border: `1px solid ${c.border}`,
-            borderRadius: '4px',
-            backgroundColor: c.surface,
-            color: c.ink,
-            fontFamily: fontMono,
-            fontSize: isMobile ? '16px' : '0.95rem', // ১৬px এর কম হলে iPhone focus করলে zoom করে
-            transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-            outline: 'none'
-        },
-        searchInputFocus: {
-            borderColor: c.accent,
-            boxShadow: `0 0 0 3px ${c.accentSoft}`
-        },
-        searchIcon: {
-            position: 'absolute',
-            left: isMobile ? '15px' : '18px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            pointerEvents: 'none',
-            display: 'flex'
-        },
-        faqContainer: {
+
+        /* ----- category list (FAQ সারির মতো) ----- */
+        list: {
             display: 'flex',
             flexDirection: 'column',
             gap: isMobile ? '10px' : '12px',
             width: '100%'
         },
-        faqItem: {
+        catItem: {
             backgroundColor: c.surface,
             borderRadius: '4px',
             border: `1px solid ${c.border}`,
             position: 'relative',
             transition: 'border-color 0.25s ease, box-shadow 0.25s ease',
             width: '100%',
-            boxSizing: 'border-box'
+            boxSizing: 'border-box',
+            scrollMarginTop: '90px'
         },
-        faqItemActive: {
+        catItemActive: {
             borderColor: c.accent,
             boxShadow: c.shadow
         },
@@ -194,27 +183,25 @@ const buildStyles = (screen) => {
             borderColor: `transparent ${c.notch} transparent transparent`,
             filter: `drop-shadow(-1px 1px 0 ${c.border})`
         },
-        faqQuestion: {
+        catHead: {
             padding: isMobile ? `18px ${qPadX}px` : `24px ${qPadX}px`,
             cursor: 'pointer',
             display: 'flex',
-            alignItems: 'flex-start',
+            alignItems: isMobile ? 'flex-start' : 'center',
             gap: `${qGap}px`,
             width: '100%',
             boxSizing: 'border-box',
             outline: 'none'
         },
-        questionNumber: {
+        catNumber: {
             fontFamily: fontMono,
             fontSize: '0.82rem',
             color: c.brass,
             fontWeight: 600,
-            paddingTop: '3px',
             flexShrink: 0,
             minWidth: `${numWidth}px`
         },
-        // Mobile এ নম্বর প্রশ্নের উপরে ছোট label
-        questionNumberMobile: {
+        catNumberMobile: {
             display: 'block',
             fontFamily: fontMono,
             fontSize: '0.72rem',
@@ -223,19 +210,32 @@ const buildStyles = (screen) => {
             letterSpacing: '0.04em',
             marginBottom: '4px'
         },
-        questionBody: {
+        catBodyText: {
             flex: 1,
             minWidth: 0
         },
-        questionText: {
+        catName: {
             fontFamily: fontDisplay,
             color: c.ink,
-            fontSize: isMobile ? '1.02rem' : isTablet ? '1.1rem' : '1.18rem',
-            fontWeight: 500,
+            fontSize: isMobile ? '1.12rem' : isTablet ? '1.25rem' : '1.35rem',
+            fontWeight: 600,
             margin: 0,
-            lineHeight: isMobile ? '1.45' : '1.5',
-            paddingRight: isMobile ? '4px' : '15px',
+            lineHeight: 1.35,
             overflowWrap: 'anywhere'
+        },
+        catCount: {
+            fontFamily: fontMono,
+            fontSize: isMobile ? '0.72rem' : '0.78rem',
+            color: c.inkSecondary,
+            flexShrink: 0,
+            whiteSpace: 'nowrap'
+        },
+        catCountMobile: {
+            display: 'block',
+            fontFamily: fontMono,
+            fontSize: '0.72rem',
+            color: c.inkSecondary,
+            marginTop: '4px'
         },
         chevronWrap: {
             display: 'flex',
@@ -244,39 +244,81 @@ const buildStyles = (screen) => {
             width: isMobile ? '26px' : '30px',
             height: isMobile ? '26px' : '30px',
             borderRadius: '50%',
-            flexShrink: 0,
-            marginTop: isMobile ? '0' : '2px'
+            flexShrink: 0
         },
-        // উচ্চতা লেখা অনুযায়ী নিজে বাড়বে — লম্বা উত্তর কাটবে না
-        faqAnswer: {
-            display: 'grid',
-            gridTemplateRows: '0fr',
-            transition: 'grid-template-rows 0.4s cubic-bezier(0.4,0,0.2,1), opacity 0.3s ease',
-            opacity: 0
-        },
-        faqAnswerOpen: {
-            gridTemplateRows: '1fr',
-            opacity: 1
-        },
-        answerClip: {
+        collapse,
+        expand,
+        clip: {
             overflow: 'hidden',
             minHeight: 0
         },
-        answerInner: {
+        catBodyInner: {
             padding: isMobile
-                ? `0 ${qPadX}px 20px ${answerLeft}px`
-                : `0 ${qPadX}px 28px ${answerLeft}px`
+                ? `0 ${qPadX}px 8px ${bodyLeft}px`
+                : `0 ${qPadX}px 12px ${bodyLeft}px`
+        },
+
+        /* ----- category এর ভেতরের প্রশ্ন ----- */
+        innerList: {
+            borderTop: `1px dashed ${c.borderStrong}`
+        },
+        innerItem: {
+            borderBottom: `1px dashed ${c.border}`
+        },
+        innerHead: {
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: `${innerGap}px`,
+            padding: isMobile ? '14px 0' : '18px 0',
+            cursor: 'pointer',
+            outline: 'none'
+        },
+        innerNumber: {
+            fontFamily: fontMono,
+            fontSize: '0.75rem',
+            color: c.brass,
+            fontWeight: 600,
+            paddingTop: '4px',
+            flexShrink: 0,
+            minWidth: `${innerNumWidth}px`
+        },
+        innerQuestion: {
+            flex: 1,
+            minWidth: 0,
+            fontFamily: fontDisplay,
+            color: c.ink,
+            fontSize: isMobile ? '0.98rem' : isTablet ? '1.04rem' : '1.08rem',
+            fontWeight: 500,
+            margin: 0,
+            lineHeight: 1.5,
+            overflowWrap: 'anywhere'
+        },
+        innerIcon: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '22px',
+            height: '22px',
+            marginTop: '2px',
+            flexShrink: 0
+        },
+        innerAnswerInner: {
+            padding: isMobile
+                ? '0 0 16px 0'
+                : `0 30px 20px ${innerNumWidth + innerGap}px`
         },
         answerText: {
             color: c.inkSecondary,
-            fontSize: isMobile ? '0.93rem' : '1rem',
-            lineHeight: isMobile ? '1.75' : '1.9',
+            fontSize: isMobile ? '0.93rem' : '0.98rem',
+            lineHeight: isMobile ? '1.75' : '1.85',
             margin: 0,
-            paddingLeft: isMobile ? '14px' : '20px',
+            paddingLeft: isMobile ? '14px' : '18px',
             borderLeft: `2.5px solid ${c.brassSoft}`,
             overflowWrap: 'anywhere',
-            whiteSpace: 'pre-line' // admin এর দেওয়া নতুন লাইন ঠিক থাকবে
+            whiteSpace: 'pre-line'
         },
+
+        /* ----- states ----- */
         loadingContainer: {
             display: 'flex',
             flexDirection: 'column',
@@ -321,22 +363,23 @@ const buildStyles = (screen) => {
 /* ---------- component ---------- */
 
 const Faqpage = () => {
-    const [faqs, setFaqs] = useState([]);
+    const [groups, setGroups] = useState([]);   // [{ id, name, slug, faqs: [...] }]
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [activeKey, setActiveKey] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [isSearchFocused, setIsSearchFocused] = useState(false);
+    const [activeFaqKey, setActiveFaqKey] = useState(null);
+
+    // URL: ?category=slug → খোলা category, share করা যাবে
+    const [searchParams, setSearchParams] = useSearchParams();
+    const openSlug = searchParams.get('category') || '';
 
     const screen = useScreen();
     const isMobile = screen === 'mobile';
     const styles = buildStyles(screen);
 
-    // FAQ list screen এ এলে animation শুরু
     const listRef = useRef(null);
+    const scrolledOnLoad = useRef(false);
     const [inView, setInView] = useState(false);
 
-    // Motion কমানো থাকলে animation ছাড়াই দেখাও
     const [reduceMotion] = useState(() =>
         typeof window !== 'undefined' &&
         window.matchMedia &&
@@ -374,58 +417,58 @@ const Faqpage = () => {
         return () => observer.disconnect();
     }, [loading, inView]);
 
+    // Share করা link (?category=...) দিয়ে এলে ওই category পর্যন্ত scroll
+    useEffect(() => {
+        if (loading || scrolledOnLoad.current || !openSlug) return;
+        scrolledOnLoad.current = true;
+        const el = document.getElementById(`faq-cat-${openSlug}`);
+        if (el) {
+            setTimeout(() => {
+                el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+            }, 150);
+        }
+    }, [loading, openSlug, reduceMotion]);
+
     const fetchFaqs = async () => {
         setLoading(true);
         setError(null);
         try {
-            const response = await axios.get(`${API_BASE_URL}/faqs`);
+            const response = await axios.get(`${API_BASE_URL}/faqs/grouped`);
+            const data = Array.isArray(response.data?.data) ? response.data.data : [];
 
-            let faqData = [];
-            if (Array.isArray(response.data)) {
-                faqData = response.data;
-            } else if (response.data && typeof response.data === 'object') {
-                if (Array.isArray(response.data.data)) {
-                    faqData = response.data.data;
-                } else if (Array.isArray(response.data.faqs)) {
-                    faqData = response.data.faqs;
-                } else {
-                    const values = Object.values(response.data);
-                    if (values.some(v => typeof v === 'object' && v !== null)) {
-                        faqData = values;
-                    } else {
-                        faqData = [response.data];
-                    }
-                }
-            }
+            // যেসব category তে FAQ আছে শুধু সেগুলো
+            const cleaned = data
+                .filter((g) => Array.isArray(g.faqs) && g.faqs.length > 0)
+                .map((g) => ({ ...g, slug: g.slug || `category-${g.id}` }));
 
-            // পুরনো FAQ আগে — id ছোট → বড় (ascending)
-            const sortedFaqs = [...faqData].sort(
-                (a, b) => (Number(a?.id) || 0) - (Number(b?.id) || 0)
-            );
-
-            setFaqs(sortedFaqs);
-            setError(null);
+            setGroups(cleaned);
         } catch (err) {
-            setError('Failed to load FAQs');
             console.error('Error fetching FAQs:', err);
-            setFaqs([]);
+            setError('Failed to load FAQs');
+            setGroups([]);
         } finally {
             setLoading(false);
         }
     };
 
-    const toggleFaq = (key) => {
-        setActiveKey((prev) => (prev === key ? null : key));
+    // একবারে একটাই category খোলা
+    const toggleCategory = (slug) => {
+        setActiveFaqKey(null);
+        if (openSlug === slug) setSearchParams({}, { replace: true });
+        else setSearchParams({ category: slug }, { replace: true });
     };
 
-    const filteredFaqs = faqs.filter(faq => {
-        const searchLower = searchTerm.toLowerCase();
-        const question = (faq.faq_question || '').toLowerCase();
-        const answer = (faq.faq_answe || '').toLowerCase();
-        return question.includes(searchLower) || answer.includes(searchLower);
-    });
+    const toggleFaq = (key) => {
+        setActiveFaqKey((prev) => (prev === key ? null : key));
+    };
 
-    // প্রতিটা card এর animation style
+    const onKey = (fn) => (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fn();
+        }
+    };
+
     const cardAnimation = (index) => {
         if (reduceMotion) return { opacity: 1 };
         if (!inView) return { opacity: 0 };
@@ -436,6 +479,9 @@ const Faqpage = () => {
         };
     };
 
+    const totalFaqs = groups.reduce((sum, g) => sum + g.faqs.length, 0);
+    const entryLabel = (n) => `${pad2(n)} ${n === 1 ? 'entry' : 'entries'}`;
+
     return (
         <div style={styles.container}>
             <style>{`
@@ -445,30 +491,35 @@ const Faqpage = () => {
                     to { transform: rotate(360deg); }
                 }
 
-                /* FAQ card উপর থেকে নেমে বসবে */
+                /* সারি উপর থেকে নেমে বসবে */
                 @keyframes faqDropIn {
                     0%   { opacity: 0; translate: 0 -30px; }
                     70%  { opacity: 1; translate: 0 4px; }
                     100% { opacity: 1; translate: 0 0; }
                 }
 
-                /* Underline শুধু mouse থাকা device এ — phone এ tap করার পর আটকে থাকবে না */
+                .fq-inner:last-child {
+                    border-bottom: none !important;
+                }
+
+                /* Underline শুধু mouse থাকা device এ */
                 @media (hover: hover) {
-                    .fq-question:hover .fq-question-text {
+                    .fq-cat-head:hover .fq-cat-name,
+                    .fq-inner-head:hover .fq-inner-q {
                         text-decoration: underline;
                         text-decoration-color: ${c.brass};
                         text-underline-offset: 4px;
                     }
                 }
 
-                /* Keyboard দিয়ে এলে বোঝা যাবে কোনটা select */
-                .fq-question:focus-visible {
+                .fq-cat-head:focus-visible,
+                .fq-inner-head:focus-visible {
                     box-shadow: inset 0 0 0 2px ${c.accentSoft};
                     border-radius: 4px;
                 }
 
-                /* Phone এ tap করলে নীল highlight না */
-                .fq-question {
+                .fq-cat-head,
+                .fq-inner-head {
                     -webkit-tap-highlight-color: transparent;
                 }
             `}</style>
@@ -477,10 +528,9 @@ const Faqpage = () => {
                 <div style={styles.headerSection}>
                     <h1 style={styles.title}>Frequently Asked Questions</h1>
                     <p style={styles.subtitle}>
-                        A short index of answers about the platform. Search by keyword or browse the full list below.
+                        Answers are filed by topic. Open a category to browse its questions
+                        {totalFaqs ? ` — ${totalFaqs} entries in total` : ''}.
                     </p>
-
-                   
                 </div>
 
                 {loading ? (
@@ -494,86 +544,116 @@ const Faqpage = () => {
                         <h3 style={styles.stateTitle}>Entry not found</h3>
                         <p style={styles.stateText}>{error}</p>
                     </div>
+                ) : groups.length === 0 ? (
+                    <div style={styles.stateBox}>
+                        <IconSlot color={c.inkSecondary} />
+                        <h3 style={styles.stateTitle}>No entries yet</h3>
+                        <p style={styles.stateText}>Questions will appear here once they are added.</p>
+                    </div>
                 ) : (
-                    <div ref={listRef} style={styles.faqContainer}>
-                        {filteredFaqs.length > 0 ? (
-                            filteredFaqs.map((faq, index) => {
-                                const key = faq.id ?? `faq-${index}`;
-                                const isActive = activeKey === key;
-                                const number = `N°${String(index + 1).padStart(2, '0')}`;
-                                const answerId = `faq-answer-${key}`;
+                    <div ref={listRef} style={styles.list}>
+                        {groups.map((g, gIndex) => {
+                            const isOpen = openSlug === g.slug;
+                            const number = `§ ${pad2(gIndex + 1)}`;
+                            const bodyId = `faq-cat-body-${g.slug}`;
 
-                                return (
+                            return (
+                                <div
+                                    key={g.slug}
+                                    id={`faq-cat-${g.slug}`}
+                                    style={{
+                                        ...styles.catItem,
+                                        ...(isOpen && styles.catItemActive),
+                                        ...cardAnimation(gIndex)
+                                    }}
+                                >
+                                    <div style={styles.cornerNotch}></div>
+
+                                    {/* ---------- category সারি ---------- */}
                                     <div
-                                        key={key}
-                                        style={{
-                                            ...styles.faqItem,
-                                            ...(isActive && styles.faqItemActive),
-                                            ...cardAnimation(index)
-                                        }}
+                                        style={styles.catHead}
+                                        className="fq-cat-head"
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-expanded={isOpen}
+                                        aria-controls={bodyId}
+                                        onClick={() => toggleCategory(g.slug)}
+                                        onKeyDown={onKey(() => toggleCategory(g.slug))}
                                     >
-                                        <div style={styles.cornerNotch}></div>
+                                        {!isMobile && <span style={styles.catNumber}>{number}</span>}
 
-                                        <div
-                                            style={styles.faqQuestion}
-                                            className="fq-question"
-                                            role="button"
-                                            tabIndex={0}
-                                            aria-expanded={isActive}
-                                            aria-controls={answerId}
-                                            onClick={() => toggleFaq(key)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    toggleFaq(key);
-                                                }
-                                            }}
-                                        >
-                                            {/* Desktop / tablet: নম্বর বাম পাশে */}
-                                            {!isMobile && (
-                                                <span style={styles.questionNumber}>{number}</span>
-                                            )}
-
-                                            <div style={styles.questionBody}>
-                                                {/* Mobile: নম্বর প্রশ্নের উপরে */}
-                                                {isMobile && (
-                                                    <span style={styles.questionNumberMobile}>{number}</span>
-                                                )}
-                                                <p style={styles.questionText} className="fq-question-text">
-                                                    {faq.faq_question || 'Question not available'}
-                                                </p>
-                                            </div>
-
-                                            <div style={styles.chevronWrap}>
-                                                <IconChevron color={isActive ? c.accent : c.inkSecondary} open={isActive} />
-                                            </div>
+                                        <div style={styles.catBodyText}>
+                                            {isMobile && <span style={styles.catNumberMobile}>{number}</span>}
+                                            <h2 style={styles.catName} className="fq-cat-name">{g.name}</h2>
+                                            {isMobile && <span style={styles.catCountMobile}>{entryLabel(g.faqs.length)}</span>}
                                         </div>
 
-                                        <div
-                                            id={answerId}
-                                            style={{
-                                                ...styles.faqAnswer,
-                                                ...(isActive && styles.faqAnswerOpen)
-                                            }}
-                                        >
-                                            <div style={styles.answerClip}>
-                                                <div style={styles.answerInner}>
-                                                    <p style={styles.answerText}>
-                                                        {faq.faq_answe || 'Answer not available'}
-                                                    </p>
+                                        {!isMobile && <span style={styles.catCount}>{entryLabel(g.faqs.length)}</span>}
+
+                                        <div style={styles.chevronWrap}>
+                                            <IconChevron color={isOpen ? c.accent : c.inkSecondary} open={isOpen} />
+                                        </div>
+                                    </div>
+
+                                    {/* ---------- category এর প্রশ্ন ---------- */}
+                                    <div id={bodyId} style={{ ...styles.collapse, ...(isOpen && styles.expand) }}>
+                                        <div style={styles.clip}>
+                                            <div style={styles.catBodyInner}>
+                                                <div style={styles.innerList}>
+                                                    {g.faqs.map((faq, fIndex) => {
+                                                        const key = `${g.slug}-${faq.id ?? fIndex}`;
+                                                        const isActive = activeFaqKey === key;
+                                                        const answerId = `faq-answer-${key}`;
+
+                                                        return (
+                                                            <div key={key} className="fq-inner" style={styles.innerItem}>
+                                                                <div
+                                                                    style={styles.innerHead}
+                                                                    className="fq-inner-head"
+                                                                    role="button"
+                                                                    tabIndex={isOpen ? 0 : -1}
+                                                                    aria-expanded={isActive}
+                                                                    aria-controls={answerId}
+                                                                    onClick={() => toggleFaq(key)}
+                                                                    onKeyDown={onKey(() => toggleFaq(key))}
+                                                                >
+                                                                    <span style={styles.innerNumber}>{pad2(fIndex + 1)}</span>
+                                                                    <p
+                                                                        style={{
+                                                                            ...styles.innerQuestion,
+                                                                            ...(isActive && { color: c.accent })
+                                                                        }}
+                                                                        className="fq-inner-q"
+                                                                    >
+                                                                        {faq.faq_question || 'Question not available'}
+                                                                    </p>
+                                                                    <span style={styles.innerIcon}>
+                                                                        <IconPlus color={isActive ? c.accent : c.inkSecondary} open={isActive} />
+                                                                    </span>
+                                                                </div>
+
+                                                                <div
+                                                                    id={answerId}
+                                                                    style={{ ...styles.collapse, ...(isActive && styles.expand) }}
+                                                                >
+                                                                    <div style={styles.clip}>
+                                                                        <div style={styles.innerAnswerInner}>
+                                                                            <p style={styles.answerText}>
+                                                                                {faq.faq_answe || 'Answer not available'}
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
-                                );
-                            })
-                        ) : (
-                            <div style={styles.stateBox}>
-                                <IconSlot color={c.inkSecondary} />
-                                <h3 style={styles.stateTitle}>No matching entries</h3>
-                                <p style={styles.stateText}>Try a different search term.</p>
-                            </div>
-                        )}
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
             </div>

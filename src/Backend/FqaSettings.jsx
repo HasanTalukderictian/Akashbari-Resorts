@@ -1,492 +1,414 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import Footer from './Footer';
 
-// ⚠️ path আপনার folder অনুযায়ী ঠিক করুন (src/Config/api.js)
-import { API_BASE_URL } from '../Config/api';
+// ⚠️ আপনার project অনুযায়ী বদলান
+const API_BASE = import.meta.env.VITE_BASE_URL  || 'http://127.0.0.1:8000/api';
 
-const EMPTY_FORM = { faq_question: '', faq_answe: '' };
-const ITEMS_PER_PAGE = 10;
-
-// ---------- Axios instance: প্রতিটা request এ token + JSON header ----------
-const api = axios.create({
-    baseURL: API_BASE_URL,
-    headers: { Accept: 'application/json' }
-});
-
+const api = axios.create({ baseURL: API_BASE });
 api.interceptors.request.use((config) => {
     const token = localStorage.getItem('token');
     if (token) config.headers.Authorization = `Bearer ${token}`;
-    config.headers.Role = localStorage.getItem('Role') || 'admin';
+    config.headers.Accept = 'application/json';
     return config;
 });
 
-// API যে আকারেই data দিক, একটা array বানাও
-const extractFaqArray = (data) => {
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data?.data)) return data.data;
-    if (Array.isArray(data?.data?.data)) return data.data.data; // paginated
-    if (Array.isArray(data?.faqs)) return data.faqs;
-    return [];
-};
+const emptyFaq = { faq_category_id: '', faq_question: '', faq_answe: '', sort_order: 0 };
+const emptyCat = { name: '', sort_order: 0, status: true };
 
-// Error থেকে পড়ার মতো message বের করো
-const getErrorMessage = (err, fallback) => {
-    const body = err.response?.data;
-    if (body?.errors) {
-        const first = Object.values(body.errors)[0];
-        return Array.isArray(first) ? first[0] : String(first);
-    }
-    if (typeof body === 'object' && body?.message) return body.message;
-    if (err.response?.status >= 500) return `Server error (${err.response.status}). Please try again.`;
-    if (!err.response) return 'Network error. Please check your connection.';
-    return fallback;
+const errorText = (err) => {
+    const errors = err?.response?.data?.errors;
+    if (errors) return Object.values(errors).flat().join(' ');
+    return err?.response?.data?.message || 'কিছু একটা ভুল হয়েছে।';
 };
-
-const Modal = ({ theme, title, icon, iconColor, onClose, children, footer }) => (
-    <div
-        style={{
-            position: 'fixed', inset: 0, backgroundColor: 'rgba(20,20,30,0.55)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 1050, padding: '20px', animation: 'fadeIn .2s ease'
-        }}
-        onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-        <div style={{
-            backgroundColor: theme.card, borderRadius: '18px', width: '100%', maxWidth: '600px',
-            maxHeight: '90vh', display: 'flex', flexDirection: 'column',
-            boxShadow: '0 24px 60px rgba(0,0,0,0.35)', animation: 'slideIn .25s ease'
-        }}>
-            <div style={{
-                padding: '18px 22px', borderBottom: `1px solid ${theme.border}`,
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-            }}>
-                <h5 style={{ color: theme.text, margin: 0, fontWeight: 600 }}>
-                    <i className={`bi ${icon} me-2`} style={{ color: iconColor }}></i>{title}
-                </h5>
-                <button type="button" onClick={onClose} style={{
-                    background: 'transparent', border: 'none', fontSize: '22px',
-                    color: theme.text, opacity: 0.6, cursor: 'pointer'
-                }}>✕</button>
-            </div>
-            <div style={{ padding: '22px', overflowY: 'auto' }}>{children}</div>
-            {footer && (
-                <div style={{
-                    padding: '16px 22px', borderTop: `1px solid ${theme.border}`,
-                    display: 'flex', justifyContent: 'flex-end', gap: '10px'
-                }}>{footer}</div>
-            )}
-        </div>
-    </div>
-);
 
 const FqaSettings = ({ theme: propsTheme }) => {
+    /* ---------- layout state ---------- */
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(false);
-    const [faqs, setFaqs] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState(null);
-    const [success, setSuccess] = useState('');
-
-    const [showModal, setShowModal] = useState(false);
-    const [editingFaq, setEditingFaq] = useState(null);
-    const [deletingFaq, setDeletingFaq] = useState(null);
-    const [formData, setFormData] = useState(EMPTY_FORM);
-
-    const [currentPage, setCurrentPage] = useState(1);
 
     const theme = propsTheme || {
         isDarkMode,
-        bg: isDarkMode ? '#15172b' : '#f5f3f7',
-        card: isDarkMode ? '#1d2140' : '#ffffff',
-        text: isDarkMode ? '#e9ecef' : '#333a4d',
-        border: isDarkMode ? '#2c2f4d' : '#e7e5ee',
-        accent: '#6c5ce7'
+        bg: isDarkMode ? '#1a1a2e' : '#f2edf3',
+        card: isDarkMode ? '#16213e' : '#ffffff',
+        text: isDarkMode ? '#e9ecef' : '#3e4b5b',
+        border: isDarkMode ? '#2d3436' : '#ebedf2',
+        sidebarText: isDarkMode ? '#b2bec3' : '#3e4b5b'
     };
-    const accent = theme.accent || theme.text;
-
-    const fieldStyle = {
-        backgroundColor: theme.bg, color: theme.text, border: `1px solid ${theme.border}`,
-        borderRadius: '10px', padding: '10px 14px', width: '100%', fontSize: '14px'
-    };
+    const dark = theme.isDarkMode;
 
     const toggleSidebar = () => setIsCollapsed(!isCollapsed);
     const toggleDarkMode = () => setIsDarkMode(!isDarkMode);
 
-    // ---------- Login check / session expired ----------
-    const hasToken = () => {
-        if (!localStorage.getItem('token')) {
-            setError('Please login to access this page');
-            setTimeout(() => { window.location.href = '/login'; }, 2000);
-            return false;
-        }
-        return true;
+    const styles = {
+        container: { backgroundColor: theme.bg, minHeight: '100vh', transition: 'all 0.3s ease' },
+        mainArea: { height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+        contentContainer: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' },
+        contentScroll: { flex: '1 0 auto', padding: '24px' },
+        footerWrapper: { flexShrink: 0 },
+
+        card: { backgroundColor: theme.card, color: theme.text, borderColor: theme.border, borderRadius: 10 },
+        cardHeader: { backgroundColor: 'transparent', color: theme.text, borderColor: theme.border, fontWeight: 600 },
+        input: {
+            backgroundColor: dark ? '#1a1a2e' : '#fff',
+            color: theme.text,
+            borderColor: theme.border
+        },
+        listItem: (active) => ({
+            backgroundColor: active ? '#6f42c1' : theme.card,
+            color: active ? '#fff' : theme.text,
+            borderColor: theme.border,
+            cursor: 'pointer'
+        })
     };
 
-    // 401/403 হলে true ফেরত দেয়
-    const handleAuthError = (err) => {
-        const status = err.response?.status;
-        if (status === 401) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('Role');
-            setError('Session expired. Please login again.');
-            setTimeout(() => { window.location.href = '/login'; }, 2000);
-            return true;
-        }
-        if (status === 403) {
-            setError('This account does not have admin access.');
-            return true;
-        }
-        return false;
+    /* ---------- data state ---------- */
+    const [categories, setCategories] = useState([]);
+    const [faqs, setFaqs] = useState([]);
+    const [filter, setFilter] = useState(''); // '' = all, 'none' = uncategorized, id
+    const [loading, setLoading] = useState(false);
+
+    const [faqForm, setFaqForm] = useState(emptyFaq);
+    const [editingFaqId, setEditingFaqId] = useState(null);
+
+    const [catForm, setCatForm] = useState(emptyCat);
+    const [editingCatId, setEditingCatId] = useState(null);
+
+    const [msg, setMsg] = useState({ type: '', text: '' });
+
+    /* ---------- load ---------- */
+    const loadCategories = async () => {
+        const { data } = await api.get('/faq-categories');
+        setCategories(data.data || []);
     };
 
-    useEffect(() => {
-        if (!success) return;
-        const t = setTimeout(() => setSuccess(''), 3000);
-        return () => clearTimeout(t);
-    }, [success]);
-
-    const fetchFaqs = async () => {
+    const loadFaqs = async () => {
         setLoading(true);
-        setError(null);
         try {
-            const res = await api.get('/faqs');
-            setFaqs(extractFaqArray(res.data));
-        } catch (err) {
-            console.error('Error fetching FAQs:', err);
-            if (!handleAuthError(err)) setError(getErrorMessage(err, 'Failed to fetch FAQs'));
-            setFaqs([]);
+            const { data } = await api.get('/faqs', { params: filter ? { category_id: filter } : {} });
+            setFaqs(data.data || []);
         } finally {
             setLoading(false);
         }
     };
 
-    useEffect(() => { fetchFaqs(); }, []);
-
-    // Delete এর পর page ফাঁকা হলে আগের page এ যাও
-    const totalPages = Math.max(1, Math.ceil(faqs.length / ITEMS_PER_PAGE));
     useEffect(() => {
-        if (currentPage > totalPages) setCurrentPage(totalPages);
-    }, [totalPages, currentPage]);
+        loadCategories().catch((e) => setMsg({ type: 'danger', text: errorText(e) }));
+    }, []);
 
-    const closeModal = () => { setShowModal(false); setEditingFaq(null); setFormData(EMPTY_FORM); };
+    useEffect(() => {
+        loadFaqs().catch((e) => setMsg({ type: 'danger', text: errorText(e) }));
+    }, [filter]);
 
-    const openAddModal = () => { setEditingFaq(null); setFormData(EMPTY_FORM); setShowModal(true); };
-
-    const openEditModal = (faq) => {
-        setEditingFaq(faq);
-        setFormData({ faq_question: faq.faq_question || '', faq_answe: faq.faq_answe || '' });
-        setShowModal(true);
+    const flash = (type, text) => {
+        setMsg({ type, text });
+        setTimeout(() => setMsg({ type: '', text: '' }), 3000);
     };
 
-    const handleSubmit = async (e) => {
+    /* ---------- category ---------- */
+    const saveCategory = async (e) => {
         e.preventDefault();
-        if (!hasToken()) return;
-
-        const payload = {
-            faq_question: formData.faq_question.trim(),
-            faq_answe: formData.faq_answe.trim()
-        };
-        if (!payload.faq_question || !payload.faq_answe) {
-            setError('Question and answer are required');
-            return;
-        }
-
-        setSaving(true);
-        setError(null);
         try {
-            if (editingFaq) {
-                await api.put(`/faqs/${editingFaq.id}`, payload);
-            } else {
-                await api.post('/faqs', payload);
-            }
-            closeModal();
-            setSuccess(editingFaq ? 'FAQ updated successfully!' : 'FAQ added successfully!');
-            if (!editingFaq) setCurrentPage(1);
-            await fetchFaqs();
+            if (editingCatId) await api.put(`/faq-categories/${editingCatId}`, catForm);
+            else await api.post('/faq-categories', catForm);
+            setCatForm(emptyCat);
+            setEditingCatId(null);
+            await loadCategories();
+            flash('success', 'Category saved.');
         } catch (err) {
-            console.error('Error saving FAQ:', err);
-            if (!handleAuthError(err)) setError(getErrorMessage(err, 'Failed to save FAQ'));
-        } finally {
-            setSaving(false);
+            flash('danger', errorText(err));
         }
     };
 
-    const confirmDelete = async () => {
-        if (!deletingFaq || !hasToken()) return;
-        setSaving(true);
-        setError(null);
+    const editCategory = (c) => {
+        setEditingCatId(c.id);
+        setCatForm({ name: c.name, sort_order: c.sort_order, status: c.status });
+    };
+
+    const deleteCategory = async (c) => {
+        if (!window.confirm(`"${c.name}" delete করবেন? এর ভেতরের FAQ গুলো "General" এ চলে যাবে।`)) return;
         try {
-            await api.delete(`/faqs/${deletingFaq.id}`);
-            setDeletingFaq(null);
-            setSuccess('FAQ deleted successfully!');
-            await fetchFaqs();
+            await api.delete(`/faq-categories/${c.id}`);
+            if (String(filter) === String(c.id)) setFilter('');
+            await Promise.all([loadCategories(), loadFaqs()]);
+            flash('success', 'Category deleted.');
         } catch (err) {
-            console.error('Error deleting FAQ:', err);
-            setDeletingFaq(null);
-            if (!handleAuthError(err)) setError(getErrorMessage(err, 'Failed to delete FAQ'));
-        } finally {
-            setSaving(false);
+            flash('danger', errorText(err));
         }
     };
 
-    const indexOfFirstItem = (currentPage - 1) * ITEMS_PER_PAGE;
-    const currentItems = faqs.slice(indexOfFirstItem, indexOfFirstItem + ITEMS_PER_PAGE);
+    /* ---------- faq ---------- */
+    const saveFaq = async (e) => {
+        e.preventDefault();
+        const payload = { ...faqForm, faq_category_id: faqForm.faq_category_id || null };
+        try {
+            if (editingFaqId) await api.put(`/faqs/${editingFaqId}`, payload);
+            else await api.post('/faqs', payload);
+            setFaqForm(emptyFaq);
+            setEditingFaqId(null);
+            await Promise.all([loadFaqs(), loadCategories()]);
+            flash('success', 'FAQ saved.');
+        } catch (err) {
+            flash('danger', errorText(err));
+        }
+    };
+
+    const editFaq = (f) => {
+        setEditingFaqId(f.id);
+        setFaqForm({
+            faq_category_id: f.faq_category_id ?? '',
+            faq_question: f.faq_question,
+            faq_answe: f.faq_answe,
+            sort_order: f.sort_order ?? 0
+        });
+    };
+
+    const deleteFaq = async (f) => {
+        if (!window.confirm('এই FAQ delete করবেন?')) return;
+        try {
+            await api.delete(`/faqs/${f.id}`);
+            await Promise.all([loadFaqs(), loadCategories()]);
+            flash('success', 'FAQ deleted.');
+        } catch (err) {
+            flash('danger', errorText(err));
+        }
+    };
+
+    const totalFaq = useMemo(
+        () => categories.reduce((sum, c) => sum + (c.faqs_count || 0), 0),
+        [categories]
+    );
 
     return (
-        <div style={{ backgroundColor: theme.bg, minHeight: '100vh' }} className="container-fluid p-0">
+        <div style={styles.container} className="container-fluid p-0">
             <div className="d-flex">
                 <Sidebar theme={theme} isCollapsed={isCollapsed} activeView="faq" />
 
-                <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} className="flex-grow-1">
-                    <Header theme={theme} isDarkMode={isDarkMode} toggleDarkMode={toggleDarkMode} toggleSidebar={toggleSidebar} />
+                <div style={styles.mainArea} className="flex-grow-1">
+                    <Header
+                        theme={theme}
+                        isDarkMode={isDarkMode}
+                        toggleDarkMode={toggleDarkMode}
+                        toggleSidebar={toggleSidebar}
+                    />
 
-                    <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ padding: '24px' }}>
-                            <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-                                <div>
-                                    <h2 style={{ color: theme.text }}>FAQ Management</h2>
-                                    <p style={{ color: theme.text, opacity: 0.65 }}>
-                                        Manage frequently asked questions · {faqs.length} total
-                                    </p>
-                                </div>
-                                <div className="d-flex gap-2">
-                                    <button
-                                        className="btn"
-                                        style={{ border: `1px solid ${theme.border}`, color: theme.text }}
-                                        onClick={fetchFaqs}
-                                        disabled={loading}
-                                        title="Refresh"
-                                    >
-                                        <i className="bi bi-arrow-clockwise"></i>
-                                    </button>
-                                    <button className="btn" style={{ backgroundColor: accent, color: '#fff' }} onClick={openAddModal}>
-                                        <i className="bi bi-plus-circle me-2"></i>Add New FAQ
-                                    </button>
-                                </div>
-                            </div>
+                    <div style={styles.contentContainer}>
+                        <div style={styles.contentScroll}>
+                            <h3 className="mb-4" style={{ color: theme.text }}>FAQ Settings</h3>
 
-                            {success && (
-                                <div className="alert alert-success alert-dismissible fade show" role="alert">
-                                    <i className="bi bi-check-circle-fill me-2"></i>{success}
-                                    <button type="button" className="btn-close" onClick={() => setSuccess('')}></button>
-                                </div>
-                            )}
+                            {msg.text && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}
 
-                            {error && (
-                                <div className="alert alert-danger alert-dismissible fade show" role="alert">
-                                    <i className="bi bi-exclamation-triangle-fill me-2"></i>{error}
-                                    <button type="button" className="btn-close" onClick={() => setError(null)}></button>
-                                </div>
-                            )}
-
-                            <div className="table-responsive">
-                                <table className="table table-hover" style={{ backgroundColor: theme.card, borderRadius: '14px', overflow: 'hidden', boxShadow: '0 2px 14px rgba(0,0,0,0.06)' }}>
-                                    <thead style={{ color: theme.text, borderBottom: `2px solid ${theme.border}` }}>
-                                        <tr>
-                                            {['#', 'Question', 'Answer', 'Actions'].map(h => (
-                                                <th key={h} style={{ padding: '14px 16px' }}>{h}</th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {loading && faqs.length === 0 ? (
-                                            <tr><td colSpan="4" className="text-center py-5">
-                                                <div className="spinner-border" style={{ color: accent }} role="status"></div>
-                                                <p className="mt-2" style={{ color: theme.text }}>Loading FAQs...</p>
-                                            </td></tr>
-                                        ) : currentItems.length === 0 ? (
-                                            <tr><td colSpan="4" className="text-center py-5" style={{ color: theme.text }}>
-                                                <i className="bi bi-question-circle display-4 d-block mb-3" style={{ opacity: 0.4 }}></i>
-                                                <h5>No FAQs found</h5>
-                                                <p style={{ opacity: 0.65 }}>Click "Add New FAQ" to create one.</p>
-                                            </td></tr>
-                                        ) : currentItems.map((faq, i) => (
-                                            <tr key={faq.id || i} style={{ color: theme.text, borderBottom: `1px solid ${theme.border}`, opacity: loading ? 0.6 : 1 }}>
-                                                <td style={{ padding: '12px 16px', fontWeight: 600 }}>{indexOfFirstItem + i + 1}</td>
-                                                <td style={{ padding: '12px 16px' }}><strong>{faq.faq_question || 'N/A'}</strong></td>
-                                                <td style={{ padding: '12px 16px', opacity: 0.85 }}>
-                                                    {faq.faq_answe?.length > 100 ? `${faq.faq_answe.substring(0, 100)}...` : (faq.faq_answe || 'N/A')}
-                                                </td>
-                                                <td style={{ padding: '12px 16px' }}>
-                                                    <div className="btn-group btn-group-sm">
-                                                        <button className="btn btn-outline-primary" onClick={() => openEditModal(faq)} title="Edit FAQ"><i className="bi bi-pencil"></i></button>
-                                                        <button className="btn btn-outline-danger" onClick={() => setDeletingFaq(faq)} title="Delete FAQ"><i className="bi bi-trash"></i></button>
+                            <div className="row g-4">
+                                {/* ---------- Category panel ---------- */}
+                                <div className="col-lg-4">
+                                    <div className="card shadow-sm" style={styles.card}>
+                                        <div className="card-header" style={styles.cardHeader}>
+                                            {editingCatId ? 'Edit Category' : 'Add Category'}
+                                        </div>
+                                        <div className="card-body">
+                                            <form onSubmit={saveCategory}>
+                                                <input
+                                                    className="form-control mb-2"
+                                                    style={styles.input}
+                                                    placeholder="Category name (যেমন: Investment)"
+                                                    value={catForm.name}
+                                                    onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
+                                                    required
+                                                />
+                                                <div className="d-flex gap-2 mb-2">
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        className="form-control"
+                                                        style={styles.input}
+                                                        placeholder="Order"
+                                                        value={catForm.sort_order}
+                                                        onChange={(e) => setCatForm({ ...catForm, sort_order: Number(e.target.value) })}
+                                                    />
+                                                    <div className="form-check form-switch d-flex align-items-center ms-2">
+                                                        <input
+                                                            className="form-check-input me-2"
+                                                            type="checkbox"
+                                                            checked={catForm.status}
+                                                            onChange={(e) => setCatForm({ ...catForm, status: e.target.checked })}
+                                                        />
+                                                        <label className="form-check-label">Active</label>
                                                     </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                                                </div>
+                                                <button className="btn btn-primary btn-sm me-2">
+                                                    {editingCatId ? 'Update' : 'Add'}
+                                                </button>
+                                                {editingCatId && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-secondary btn-sm"
+                                                        onClick={() => { setEditingCatId(null); setCatForm(emptyCat); }}
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                )}
+                                            </form>
+                                        </div>
 
-                            {totalPages > 1 && (
-                                <div className="d-flex justify-content-center align-items-center gap-2 py-4 flex-wrap">
-                                    <button
-                                        className="btn btn-sm"
-                                        style={{ border: `1px solid ${theme.border}`, color: theme.text, opacity: currentPage === 1 ? 0.5 : 1 }}
-                                        onClick={() => setCurrentPage(p => p - 1)}
-                                        disabled={currentPage === 1}
-                                    >
-                                        Previous
-                                    </button>
-                                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(num => (
-                                        <button
-                                            key={num}
-                                            className="btn btn-sm"
-                                            style={{
-                                                border: `1px solid ${theme.border}`,
-                                                backgroundColor: currentPage === num ? accent : 'transparent',
-                                                color: currentPage === num ? '#fff' : theme.text
-                                            }}
-                                            onClick={() => setCurrentPage(num)}
-                                        >
-                                            {num}
-                                        </button>
-                                    ))}
-                                    <button
-                                        className="btn btn-sm"
-                                        style={{ border: `1px solid ${theme.border}`, color: theme.text, opacity: currentPage === totalPages ? 0.5 : 1 }}
-                                        onClick={() => setCurrentPage(p => p + 1)}
-                                        disabled={currentPage === totalPages}
-                                    >
-                                        Next
-                                    </button>
+                                        <ul className="list-group list-group-flush">
+                                            <li
+                                                className="list-group-item"
+                                                style={styles.listItem(filter === '')}
+                                                onClick={() => setFilter('')}
+                                            >
+                                                All FAQ
+                                            </li>
+
+                                            {categories.map((c) => {
+                                                const active = String(filter) === String(c.id);
+                                                return (
+                                                    <li
+                                                        key={c.id}
+                                                        className="list-group-item d-flex justify-content-between align-items-center"
+                                                        style={styles.listItem(active)}
+                                                        onClick={() => setFilter(c.id)}
+                                                    >
+                                                        <span>
+                                                            {c.name}{' '}
+                                                            <span className="badge bg-secondary">{c.faqs_count}</span>
+                                                            {!c.status && <span className="badge bg-warning text-dark ms-1">Hidden</span>}
+                                                        </span>
+                                                        <span onClick={(e) => e.stopPropagation()}>
+                                                            <button className="btn btn-sm btn-outline-info me-1" onClick={() => editCategory(c)}>✎</button>
+                                                            <button className="btn btn-sm btn-outline-danger" onClick={() => deleteCategory(c)}>✕</button>
+                                                        </span>
+                                                    </li>
+                                                );
+                                            })}
+
+                                            <li
+                                                className="list-group-item"
+                                                style={styles.listItem(filter === 'none')}
+                                                onClick={() => setFilter('none')}
+                                            >
+                                                General (category ছাড়া)
+                                            </li>
+                                        </ul>
+                                        <div className="card-footer small" style={{ ...styles.cardHeader, fontWeight: 400 }}>
+                                            Categorized FAQ: {totalFaq}
+                                        </div>
+                                    </div>
                                 </div>
-                            )}
+
+                                {/* ---------- FAQ panel ---------- */}
+                                <div className="col-lg-8">
+                                    <div className="card shadow-sm mb-4" style={styles.card}>
+                                        <div className="card-header" style={styles.cardHeader}>
+                                            {editingFaqId ? 'Edit FAQ' : 'Add FAQ'}
+                                        </div>
+                                        <div className="card-body">
+                                            <form onSubmit={saveFaq}>
+                                                <div className="row g-2 mb-2">
+                                                    <div className="col-md-8">
+                                                        <select
+                                                            className="form-select"
+                                                            style={styles.input}
+                                                            value={faqForm.faq_category_id}
+                                                            onChange={(e) => setFaqForm({ ...faqForm, faq_category_id: e.target.value })}
+                                                        >
+                                                            <option value="">— General (no category) —</option>
+                                                            {categories.map((c) => (
+                                                                <option key={c.id} value={c.id}>{c.name}</option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                    <div className="col-md-4">
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            className="form-control"
+                                                            style={styles.input}
+                                                            placeholder="Order"
+                                                            value={faqForm.sort_order}
+                                                            onChange={(e) => setFaqForm({ ...faqForm, sort_order: Number(e.target.value) })}
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <input
+                                                    className="form-control mb-2"
+                                                    style={styles.input}
+                                                    placeholder="Question"
+                                                    value={faqForm.faq_question}
+                                                    onChange={(e) => setFaqForm({ ...faqForm, faq_question: e.target.value })}
+                                                    required
+                                                />
+                                                <textarea
+                                                    className="form-control mb-2"
+                                                    style={styles.input}
+                                                    rows="4"
+                                                    placeholder="Answer"
+                                                    value={faqForm.faq_answe}
+                                                    onChange={(e) => setFaqForm({ ...faqForm, faq_answe: e.target.value })}
+                                                    required
+                                                />
+                                                <button className="btn btn-primary me-2">
+                                                    {editingFaqId ? 'Update FAQ' : 'Add FAQ'}
+                                                </button>
+                                                {editingFaqId && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-secondary"
+                                                        onClick={() => { setEditingFaqId(null); setFaqForm(emptyFaq); }}
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                )}
+                                            </form>
+                                        </div>
+                                    </div>
+
+                                    <div className="card shadow-sm" style={styles.card}>
+                                        <div className="table-responsive">
+                                            <table className={`table table-hover align-middle mb-0 ${dark ? 'table-dark' : ''}`}>
+                                                <thead className={dark ? '' : 'table-light'}>
+                                                    <tr>
+                                                        <th>#</th>
+                                                        <th>Category</th>
+                                                        <th>Question</th>
+                                                        <th style={{ width: 130 }}>Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {loading ? (
+                                                        <tr><td colSpan="4" className="text-center py-4">Loading...</td></tr>
+                                                    ) : faqs.length === 0 ? (
+                                                        <tr><td colSpan="4" className="text-center py-4">কোনো FAQ নেই</td></tr>
+                                                    ) : (
+                                                        faqs.map((f, i) => (
+                                                            <tr key={f.id}>
+                                                                <td>{i + 1}</td>
+                                                                <td>
+                                                                    <span className="badge bg-info text-dark">{f.category?.name || 'General'}</span>
+                                                                </td>
+                                                                <td>{f.faq_question}</td>
+                                                                <td>
+                                                                    <button className="btn btn-sm btn-outline-primary me-1" onClick={() => editFaq(f)}>Edit</button>
+                                                                    <button className="btn btn-sm btn-outline-danger" onClick={() => deleteFaq(f)}>Del</button>
+                                                                </td>
+                                                            </tr>
+                                                        ))
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <Footer theme={theme} />
+
+                        <div style={styles.footerWrapper}>
+                            <Footer theme={theme} />
+                        </div>
                     </div>
                 </div>
             </div>
-
-            {showModal && (
-                <form onSubmit={handleSubmit}>
-                    <Modal
-                        theme={theme}
-                        title={editingFaq ? 'Edit FAQ' : 'Add New FAQ'}
-                        icon={editingFaq ? 'bi-pencil-square' : 'bi-plus-circle'}
-                        iconColor={accent}
-                        onClose={closeModal}
-                        footer={<>
-                            <button type="button" className="btn btn-secondary" onClick={closeModal}>Cancel</button>
-                            <button type="submit" className="btn btn-primary" disabled={saving}>
-                                {saving
-                                    ? <><span className="spinner-border spinner-border-sm me-2"></span>Saving...</>
-                                    : <><i className="bi bi-save me-2"></i>{editingFaq ? 'Update' : 'Save'}</>}
-                            </button>
-                        </>}
-                    >
-                        <div className="mb-3">
-                            <label style={{ fontWeight: 600, fontSize: '13px', marginBottom: '6px', display: 'block', color: theme.text }}>
-                                Question <span className="text-danger">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                maxLength={500}
-                                value={formData.faq_question}
-                                onChange={(e) => setFormData({ ...formData, faq_question: e.target.value })}
-                                style={fieldStyle}
-                                placeholder="Enter the FAQ question"
-                            />
-                        </div>
-                        <div>
-                            <label style={{ fontWeight: 600, fontSize: '13px', marginBottom: '6px', display: 'block', color: theme.text }}>
-                                Answer <span className="text-danger">*</span>
-                            </label>
-                            <textarea
-                                required
-                                rows="4"
-                                value={formData.faq_answe}
-                                onChange={(e) => setFormData({ ...formData, faq_answe: e.target.value })}
-                                style={{ ...fieldStyle, minHeight: '100px' }}
-                                placeholder="Enter the FAQ answer"
-                            />
-                        </div>
-                    </Modal>
-                </form>
-            )}
-
-            {deletingFaq && (
-                <div
-                    style={{
-                        position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        zIndex: 1050, padding: '20px', animation: 'fadeIn .2s ease'
-                    }}
-                    onClick={(e) => e.target === e.currentTarget && !saving && setDeletingFaq(null)}
-                >
-                    <div style={{
-                        backgroundColor: theme.isDarkMode ? '#000' : '#fff',
-                        color: theme.isDarkMode ? '#fff' : '#000',
-                        border: `1px solid ${theme.isDarkMode ? '#333' : '#000'}`,
-                        borderRadius: '14px', width: '100%', maxWidth: '380px',
-                        padding: '28px 26px', textAlign: 'center',
-                        animation: 'slideIn .2s ease'
-                    }}>
-                        <div style={{
-                            width: '48px', height: '48px', borderRadius: '50%',
-                            border: `1.5px solid ${theme.isDarkMode ? '#fff' : '#000'}`,
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            margin: '0 auto 16px', fontSize: '22px'
-                        }}>
-                            <i className="bi bi-trash"></i>
-                        </div>
-                        <h5 style={{ margin: '0 0 8px', fontWeight: 600 }}>Delete this FAQ?</h5>
-                        <p style={{ margin: '0 0 22px', opacity: 0.7, fontSize: '14px' }}>
-                            "{deletingFaq.faq_question}" will be permanently removed. This can't be undone.
-                        </p>
-                        <div style={{ display: 'flex', gap: '10px' }}>
-                            <button
-                                onClick={() => setDeletingFaq(null)}
-                                disabled={saving}
-                                style={{
-                                    flex: 1, padding: '10px', borderRadius: '8px', fontWeight: 600, fontSize: '14px',
-                                    backgroundColor: 'transparent',
-                                    color: theme.isDarkMode ? '#fff' : '#000',
-                                    border: `1px solid ${theme.isDarkMode ? '#fff' : '#000'}`,
-                                    cursor: 'pointer'
-                                }}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={confirmDelete}
-                                disabled={saving}
-                                style={{
-                                    flex: 1, padding: '10px', borderRadius: '8px', fontWeight: 600, fontSize: '14px',
-                                    backgroundColor: theme.isDarkMode ? '#fff' : '#000',
-                                    color: theme.isDarkMode ? '#000' : '#fff',
-                                    border: `1px solid ${theme.isDarkMode ? '#fff' : '#000'}`,
-                                    cursor: 'pointer'
-                                }}
-                            >
-                                {saving ? 'Deleting...' : 'Delete'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            <style>{`
-                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-                @keyframes slideIn { from { transform: translateY(-24px) scale(0.96); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
-                .form-control, .form-select {
-                    background-color: ${theme.bg} !important;
-                    color: ${theme.text} !important;
-                    border-color: ${theme.border} !important;
-                }
-                .table tbody tr:hover { background-color: ${accent}0d !important; }
-                .btn-group .btn { border-radius: 6px; padding: 4px 10px; margin: 0 2px; }
-                ::-webkit-scrollbar { width: 6px; height: 6px; }
-                ::-webkit-scrollbar-track { background: ${theme.bg}; }
-                ::-webkit-scrollbar-thumb { background: ${theme.border}; border-radius: 10px; }
-                ::-webkit-scrollbar-thumb:hover { background: ${accent}; }
-            `}</style>
         </div>
     );
 };
