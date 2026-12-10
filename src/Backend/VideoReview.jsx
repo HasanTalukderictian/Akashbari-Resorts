@@ -5,7 +5,10 @@ import Header from './Header';
 import Sidebar from './Sidebar';
 import Footer from './Footer';
 
-const API_BASE = import.meta.env.VITE_BASE_URL;
+const API_BASE = (import.meta.env.VITE_BASE_URL || 'https://app.akashbariresort.com/api').replace(/\/+$/, '');
+// .env না বদলে domain বের করা: https://app.akashbariresort.com/api -> https://app.akashbariresort.com
+const STORAGE_BASE = API_BASE.replace(/\/api$/, '');
+
 const MAX_SIZE_MB = 100;
 const ALLOWED_EXT = ['mp4', 'mov', 'webm', 'mkv', 'avi'];
 
@@ -13,6 +16,23 @@ const formatSize = (bytes) =>
     bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
 
 const getToken = () => localStorage.getItem('token');
+
+// ================= VIDEO URL FIX =================
+// backend "http:localhost/storage/..." পাঠায় (APP_URL ভুল), তাই video_path থেকে সঠিক URL বানাই
+const pathToUrl = (path) => {
+    if (!path) return null;
+    const value = String(path).trim();
+    if (/^(blob:|data:)/i.test(value)) return value;
+    if (/^https?:\/\//i.test(value) && !/localhost|127\.0\.0\.1/i.test(value)) return value;
+    const clean = value
+        .replace(/^https?:\/*[^/]+/i, '') // ভুল/localhost domain বাদ
+        .replace(/^\/+/, '')
+        .replace(/^storage\//, '')
+        .split('?')[0];
+    return `${STORAGE_BASE}/storage/${clean}`;
+};
+
+const getVideoUrl = (v) => pathToUrl(v?.video_path || v?.video_url);
 
 const VideoReview = ({ theme: propsTheme }) => {
     const [isCollapsed, setIsCollapsed] = useState(false);
@@ -24,6 +44,7 @@ const VideoReview = ({ theme: propsTheme }) => {
     const [uploading, setUploading] = useState(false);
     const [dragOver, setDragOver] = useState(false);
     const [editItem, setEditItem] = useState(null);
+    const [brokenVideos, setBrokenVideos] = useState({}); // play না হওয়া video
     const fileInputRef = useRef(null);
 
     const theme = propsTheme || {
@@ -46,8 +67,10 @@ const VideoReview = ({ theme: propsTheme }) => {
                 headers: { Accept: 'application/json', Authorization: `Bearer ${getToken()}` }
             });
             const data = await res.json();
-            if (res.ok) setVideos(data.data || []);
-            else toast.error(data.message || 'Failed to load videos');
+            if (res.ok) {
+                setVideos(data.data || []);
+                setBrokenVideos({});
+            } else toast.error(data.message || 'Failed to load videos');
         } catch {
             toast.error('Network error');
         } finally {
@@ -198,8 +221,8 @@ const VideoReview = ({ theme: propsTheme }) => {
     const toggleStatus = async (v) => {
         try {
             const data = await apiJson(`${API_BASE}/video-reviews/${v.id}/toggle-status`, 'POST');
-            setVideos(list => list.map(x => (x.id === v.id ? data.data : x)));
-            toast.success(data.message);
+            setVideos(list => list.map(x => (x.id === v.id ? (data.data || { ...x, is_active: !x.is_active }) : x)));
+            toast.success(data.message || 'Status updated');
         } catch (err) {
             toast.error(err.message);
         }
@@ -225,7 +248,7 @@ const VideoReview = ({ theme: propsTheme }) => {
                 country: editItem.country || null,
                 sort_order: Number(editItem.sort_order) || 0
             });
-            setVideos(list => list.map(x => (x.id === editItem.id ? data.data : x)));
+            setVideos(list => list.map(x => (x.id === editItem.id ? (data.data || { ...x, ...editItem }) : x)));
             setEditItem(null);
             toast.success('Video updated');
         } catch (err) {
@@ -279,7 +302,12 @@ const VideoReview = ({ theme: propsTheme }) => {
             border: 'none',
             color: '#fff'
         },
-        videoPlayer: { width: '100%', height: 200, objectFit: 'cover', backgroundColor: '#000', borderRadius: '10px 10px 0 0' },
+        videoPlayer: { width: '100%', height: 200, objectFit: 'contain', backgroundColor: '#000', borderRadius: '10px 10px 0 0', display: 'block' },
+        videoError: {
+            width: '100%', height: 200, backgroundColor: '#111', color: '#ddd',
+            borderRadius: '10px 10px 0 0', display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 12, fontSize: 13
+        },
         modalOverlay: {
             position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1050
@@ -357,7 +385,7 @@ const VideoReview = ({ theme: propsTheme }) => {
                                     <div className="mt-4">
                                         {queue.map(item => (
                                             <div key={item.key} style={styles.queueRow}>
-                                                <video src={item.preview} style={styles.preview} muted controls preload="metadata" />
+                                                <video src={item.preview} style={styles.preview} muted controls playsInline preload="metadata" />
 
                                                 <div className="flex-grow-1" style={{ minWidth: 240 }}>
                                                     <div className="row g-2">
@@ -473,52 +501,76 @@ const VideoReview = ({ theme: propsTheme }) => {
                                     </div>
                                 ) : (
                                     <div className="row g-3">
-                                        {videos.map(v => (
-                                            <div key={v.id} className="col-sm-6 col-lg-4 col-xxl-3">
-                                                <div
-                                                    style={{
-                                                        border: `1px solid ${theme.border}`,
-                                                        borderRadius: 10,
-                                                        opacity: v.is_active ? 1 : 0.55,
-                                                        height: '100%',
-                                                        display: 'flex',
-                                                        flexDirection: 'column'
-                                                    }}
-                                                >
-                                                    <video src={v.video_url} style={styles.videoPlayer} controls preload="metadata" />
-                                                    <div className="p-3 d-flex flex-column flex-grow-1">
-                                                        <div className="d-flex justify-content-between align-items-start gap-2">
-                                                            <strong className="text-truncate">{v.title || 'Untitled'}</strong>
-                                                            <span className={`badge ${v.is_active ? 'bg-success' : 'bg-secondary'}`}>
-                                                                {v.is_active ? 'Active' : 'Hidden'}
-                                                            </span>
-                                                        </div>
-                                                        <small style={{ opacity: 0.75 }}>
-                                                            {[v.customer_name, v.country].filter(Boolean).join(' • ') || '—'}
-                                                        </small>
-                                                        <small style={{ opacity: 0.6 }}>
-                                                            Order: {v.sort_order}{v.file_size ? ` • ${formatSize(v.file_size)}` : ''}
-                                                        </small>
-
-                                                        <div className="d-flex gap-2 mt-auto pt-3">
-                                                            <button className="btn btn-sm btn-outline-primary flex-fill" onClick={() => setEditItem({ ...v })} title="Edit">
-                                                                <i className="bi bi-pencil-square"></i>
-                                                            </button>
-                                                            <button
-                                                                className={`btn btn-sm flex-fill ${v.is_active ? 'btn-outline-warning' : 'btn-outline-success'}`}
-                                                                onClick={() => toggleStatus(v)}
-                                                                title={v.is_active ? 'Hide' : 'Show'}
+                                        {videos.map(v => {
+                                            const videoUrl = getVideoUrl(v);
+                                            return (
+                                                <div key={v.id} className="col-sm-6 col-lg-4 col-xxl-3">
+                                                    <div
+                                                        style={{
+                                                            border: `1px solid ${theme.border}`,
+                                                            borderRadius: 10,
+                                                            opacity: v.is_active ? 1 : 0.55,
+                                                            height: '100%',
+                                                            display: 'flex',
+                                                            flexDirection: 'column'
+                                                        }}
+                                                    >
+                                                        {videoUrl && !brokenVideos[v.id] ? (
+                                                            <video
+                                                                key={videoUrl}
+                                                                style={styles.videoPlayer}
+                                                                controls
+                                                                playsInline
+                                                                preload="metadata"
+                                                                onError={() => setBrokenVideos(b => ({ ...b, [v.id]: true }))}
                                                             >
-                                                                <i className={`bi ${v.is_active ? 'bi-eye-slash' : 'bi-eye'}`}></i>
-                                                            </button>
-                                                            <button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => deleteVideo(v)} title="Delete">
-                                                                <i className="bi bi-trash"></i>
-                                                            </button>
+                                                                <source src={videoUrl} type={v.mime_type || 'video/mp4'} />
+                                                            </video>
+                                                        ) : (
+                                                            <div style={styles.videoError}>
+                                                                <i className="bi bi-exclamation-triangle" style={{ fontSize: 28, color: '#ffc107' }}></i>
+                                                                <span className="mt-2">Video can't be played here</span>
+                                                                {videoUrl && (
+                                                                    <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="mt-1" style={{ color: '#da8cff' }}>
+                                                                        Open in new tab
+                                                                    </a>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                        <div className="p-3 d-flex flex-column flex-grow-1">
+                                                            <div className="d-flex justify-content-between align-items-start gap-2">
+                                                                <strong className="text-truncate">{v.title || 'Untitled'}</strong>
+                                                                <span className={`badge ${v.is_active ? 'bg-success' : 'bg-secondary'}`}>
+                                                                    {v.is_active ? 'Active' : 'Hidden'}
+                                                                </span>
+                                                            </div>
+                                                            <small style={{ opacity: 0.75 }}>
+                                                                {[v.customer_name, v.country].filter(Boolean).join(' • ') || '—'}
+                                                            </small>
+                                                            <small style={{ opacity: 0.6 }}>
+                                                                Order: {v.sort_order}{v.file_size ? ` • ${formatSize(v.file_size)}` : ''}
+                                                            </small>
+
+                                                            <div className="d-flex gap-2 mt-auto pt-3">
+                                                                <button className="btn btn-sm btn-outline-primary flex-fill" onClick={() => setEditItem({ ...v })} title="Edit">
+                                                                    <i className="bi bi-pencil-square"></i>
+                                                                </button>
+                                                                <button
+                                                                    className={`btn btn-sm flex-fill ${v.is_active ? 'btn-outline-warning' : 'btn-outline-success'}`}
+                                                                    onClick={() => toggleStatus(v)}
+                                                                    title={v.is_active ? 'Hide' : 'Show'}
+                                                                >
+                                                                    <i className={`bi ${v.is_active ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                                                                </button>
+                                                                <button className="btn btn-sm btn-outline-danger flex-fill" onClick={() => deleteVideo(v)} title="Delete">
+                                                                    <i className="bi bi-trash"></i>
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>

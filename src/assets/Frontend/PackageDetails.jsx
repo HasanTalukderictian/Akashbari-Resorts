@@ -5,6 +5,40 @@ import Header from './Common/Header';
 import Terms from '../../Backend/Terms';
 import Faqpage from './Faqpage';
 
+// ---------- API / Image URL ----------
+const BASE_URL = (import.meta.env.VITE_BASE_URL || 'https://app.akashbariresort.com/api').replace(/\/+$/, '');
+// ছবির domain = API domain থেকে "/api" বাদ
+const STORAGE_BASE = BASE_URL.replace(/\/api$/, '');
+
+// "investment_packages/x.jpg" → "https://app.akashbariresort.com/storage/investment_packages/x.jpg"
+// আগে থেকেই পুরো URL হলে (list page থেকে এলে) যেমন আছে তেমন থাকবে
+const getImageUrl = (path) => {
+    if (!path) return null;
+    const value = String(path).trim();
+    if (/^(blob:|data:)/i.test(value)) return value;
+    if (/^https?:\/\//i.test(value) && !/localhost|127\.0\.0\.1/i.test(value)) return value;
+    const clean = value.replace(/^https?:\/*[^/]+/i, '').replace(/^\/+/, '').replace(/^storage\//, '').split('?')[0];
+    return `${STORAGE_BASE}/storage/${clean}`;
+};
+
+// images array / JSON string / single string — সবভাবেই পুরো URL এর array বানায়
+const toImageUrls = (images) => {
+    let list = [];
+    if (Array.isArray(images)) list = images;
+    else if (typeof images === 'string' && images.trim()) {
+        try {
+            const parsed = JSON.parse(images);
+            list = Array.isArray(parsed) ? parsed : [images];
+        } catch {
+            list = [images];
+        }
+    }
+    return list.map(getImageUrl).filter(Boolean);
+};
+
+// Package এর ছবিগুলো পুরো URL এ বদলে দাও
+const normalizePackage = (p) => (p ? { ...p, images: toImageUrls(p.images) } : p);
+
 // ✅ সবসময় 1,290,000 format (browser locale যাই হোক)
 const formatTk = (value) => {
     const n = Number(String(value ?? '').replace(/,/g, ''));
@@ -44,7 +78,6 @@ const RESORT_LOCATION = {
     mapUrl: "https://www.google.com/maps/place/24%C2%B007'12.2%22N+90%C2%B030'27.8%22E/@24.1200554,90.5051585,17z",
 };
 const MAP_EMBED_URL = `https://maps.google.com/maps?q=${RESORT_LOCATION.lat},${RESORT_LOCATION.lng}&z=16&output=embed`;
-const DIRECTIONS_URL = `https://www.google.com/maps/dir/?api=1&destination=${RESORT_LOCATION.lat},${RESORT_LOCATION.lng}`;
 
 const PackageDetails = () => {
     const brandColor = '#5e2e10';
@@ -56,6 +89,7 @@ const PackageDetails = () => {
     const [benefitsData, setBenefitsData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
+    const [brokenImages, setBrokenImages] = useState({});
 
     // Modal এবং Toast এর জন্য State
     const [showModal, setShowModal] = useState(false);
@@ -74,71 +108,83 @@ const PackageDetails = () => {
 
     const [formErrors, setFormErrors] = useState({});
 
-    const BASE_URL = import.meta.env.VITE_BASE_URL;
-
     const isSoldOut = packageData?.is_sold_out == 1;
+
+    // যে ছবিগুলো load হয়েছে শুধু সেগুলো slider এ
+    const images = (packageData?.images || []).filter((src) => !brokenImages[src]);
 
     // প্যাকেজ ডাটা লোড করা
     useEffect(() => {
-        const loadPackageData = async () => {
-            if (pkg && pkg.id == id) {
-                setPackageData(pkg);
-                setLoading(false);
-                return;
-            }
+        let cancelled = false;
 
-            const savedPackages = localStorage.getItem('investmentPackages');
-            if (savedPackages) {
-                const packages = JSON.parse(savedPackages);
-                const foundPackage = packages.find(p => p.id == id);
-                if (foundPackage) {
-                    setPackageData(foundPackage);
-                    setLoading(false);
-                    return;
+        const loadPackageData = async () => {
+            setCurrentImageIndex(0);
+            setBrokenImages({});
+
+            // ১) List page থেকে এলে সাথে সাথে দেখাও
+            const fromState = pkg && pkg.id == id ? normalizePackage(pkg) : null;
+
+            // ২) না থাকলে আগের cache থেকে দেখাও
+            let fromCache = null;
+            if (!fromState) {
+                try {
+                    const saved = JSON.parse(localStorage.getItem('investmentPackages') || '[]');
+                    fromCache = normalizePackage(Array.isArray(saved) ? saved.find((p) => p.id == id) : null);
+                } catch {
+                    fromCache = null;
                 }
             }
 
+            const quick = fromState || fromCache;
+            if (quick) {
+                setPackageData(quick);
+                setLoading(false);
+            }
+
+            // ৩) সবসময় API থেকে নতুন data আনো (cache এ পুরনো ছবি থাকতে পারে)
             try {
                 const response = await fetch(`${BASE_URL}/get-investment`);
                 const result = await response.json();
-                if (result.status && result.data) {
-                    localStorage.setItem('investmentPackages', JSON.stringify(result.data));
-                    const foundPackage = result.data.find(p => p.id == id);
-                    if (foundPackage) {
-                        setPackageData(foundPackage);
-                    } else {
-                        setPackageData(null);
+                const list = Array.isArray(result.data) ? result.data : (result.data?.data || []);
+                if (result.status && Array.isArray(list)) {
+                    try { localStorage.setItem('investmentPackages', JSON.stringify(list)); } catch { /* ignore */ }
+                    const found = list.find((p) => p.id == id);
+                    if (!cancelled) {
+                        if (found) setPackageData(normalizePackage(found));
+                        else if (!quick) setPackageData(null);
                     }
                 }
             } catch (error) {
                 console.error("Error fetching package:", error);
-                setPackageData(null);
+                if (!cancelled && !quick) setPackageData(null);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
-        if (id) {
-            loadPackageData();
-        }
-    }, [id, pkg]);
+        if (id) loadPackageData();
+        return () => { cancelled = true; };
+    }, [id]);
 
     // AUTO SCROLL TO TOP
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'instant' });
     }, [id]);
 
+    // Index যেন ছবির সংখ্যার বাইরে না যায়
+    useEffect(() => {
+        if (currentImageIndex >= images.length && images.length > 0) setCurrentImageIndex(0);
+    }, [images.length, currentImageIndex]);
+
     // Auto-slide functionality
     useEffect(() => {
-        if (packageData?.images && packageData.images.length > 1) {
+        if (images.length > 1) {
             const interval = setInterval(() => {
-                setCurrentImageIndex((prevIndex) =>
-                    prevIndex === packageData.images.length - 1 ? 0 : prevIndex + 1
-                );
+                setCurrentImageIndex((prevIndex) => (prevIndex + 1) % images.length);
             }, 3000);
             return () => clearInterval(interval);
         }
-    }, [packageData?.images]);
+    }, [images.length]);
 
     // API থেকে বেনিফিট ডাটা ফেচ করা
     useEffect(() => {
@@ -159,19 +205,11 @@ const PackageDetails = () => {
     useEffect(() => () => { document.body.style.overflow = 'auto'; }, []);
 
     const nextImage = () => {
-        if (packageData?.images) {
-            setCurrentImageIndex((prevIndex) =>
-                prevIndex === packageData.images.length - 1 ? 0 : prevIndex + 1
-            );
-        }
+        if (images.length) setCurrentImageIndex((prev) => (prev + 1) % images.length);
     };
 
     const prevImage = () => {
-        if (packageData?.images) {
-            setCurrentImageIndex((prevIndex) =>
-                prevIndex === 0 ? packageData.images.length - 1 : prevIndex - 1
-            );
-        }
+        if (images.length) setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length);
     };
 
     const openModal = () => {
@@ -476,33 +514,28 @@ const PackageDetails = () => {
             )}
 
             {/* Image Slider Section */}
-            <div className="position-relative" style={{ height: '60vh', overflow: 'hidden', marginTop: '0', paddingTop: '0' }}>
+            <div className="position-relative pd-hero" style={{ overflow: 'hidden', marginTop: '0', paddingTop: '0' }}>
                 <div className="position-relative h-100 w-100">
-                    {packageData.images && packageData.images.length > 0 ? (
-                        packageData.images.map((image, index) => (
-                            <div
-                                key={index}
-                                className="position-absolute w-100 h-100 transition-fade"
-                                style={{
-                                    backgroundImage: `url(${image})`,
-                                    backgroundSize: 'cover',
-                                    backgroundPosition: 'center',
-                                    opacity: currentImageIndex === index ? 1 : 0,
-                                    transition: 'opacity 0.8s ease-in-out',
-                                    zIndex: currentImageIndex === index ? 1 : 0
-                                }}
-                            />
-                        ))
-                    ) : (
-                        <div
-                            className="position-absolute w-100 h-100"
+                    {/* সবসময় brand gradient পেছনে — ছবি না এলেও ফাঁকা দেখাবে না */}
+                    <div
+                        className="position-absolute w-100 h-100"
+                        style={{ background: `linear-gradient(135deg, ${brandColor} 0%, #3d1f0a 100%)` }}
+                    />
+
+                    {images.map((src, index) => (
+                        <img
+                            key={src}
+                            src={src}
+                            alt={`${packageData.title} ${index + 1}`}
+                            className="position-absolute w-100 h-100 pd-hero-img"
+                            loading={index === 0 ? 'eager' : 'lazy'}
                             style={{
-                                background: `linear-gradient(135deg, ${brandColor} 0%, #3d1f0a 100%)`,
-                                backgroundSize: 'cover',
-                                backgroundPosition: 'center'
+                                opacity: currentImageIndex === index ? 1 : 0,
+                                zIndex: currentImageIndex === index ? 1 : 0
                             }}
+                            onError={() => setBrokenImages((prev) => ({ ...prev, [src]: true }))}
                         />
-                    )}
+                    ))}
 
                     <div className="position-absolute w-100 h-100" style={{
                         background: 'linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.6))',
@@ -511,7 +544,7 @@ const PackageDetails = () => {
 
                     <div className="position-absolute w-100 h-100 d-flex align-items-center justify-content-center" style={{ zIndex: 3 }}>
                         <div className="text-center text-white px-4">
-                            <h6 className="text-uppercase mb-3" style={{ letterSpacing: '3px', fontWeight: '300', marginTop: '0', color: brandColor }}>
+                            <h6 className="text-uppercase mb-3" style={{ letterSpacing: '3px', fontWeight: '300', marginTop: '0', color: '#f6eee9' }}>
                                 Investment Tier
                             </h6>
                             <h1 className="fw-bold mb-4 animate-title" style={{
@@ -539,10 +572,11 @@ const PackageDetails = () => {
                         </div>
                     </div>
 
-                    {packageData.images && packageData.images.length > 1 && (
+                    {images.length > 1 && (
                         <>
                             <button
                                 onClick={prevImage}
+                                aria-label="Previous image"
                                 className="position-absolute top-50 start-0 translate-middle-y btn btn-light rounded-circle shadow-lg"
                                 style={{
                                     zIndex: 4,
@@ -560,6 +594,7 @@ const PackageDetails = () => {
                             </button>
                             <button
                                 onClick={nextImage}
+                                aria-label="Next image"
                                 className="position-absolute top-50 end-0 translate-middle-y btn btn-light rounded-circle shadow-lg"
                                 style={{
                                     zIndex: 4,
@@ -575,26 +610,26 @@ const PackageDetails = () => {
                             >
                                 <i className="bi bi-chevron-right fs-5"></i>
                             </button>
-                        </>
-                    )}
 
-                    {packageData.images && packageData.images.length > 1 && (
-                        <div className="position-absolute bottom-0 start-50 translate-middle-x mb-4 d-flex gap-2" style={{ zIndex: 4 }}>
-                            {packageData.images.map((_, index) => (
-                                <button
-                                    key={index}
-                                    onClick={() => setCurrentImageIndex(index)}
-                                    className="rounded-circle border-0 p-0"
-                                    style={{
-                                        width: '8px',
-                                        height: '8px',
-                                        backgroundColor: currentImageIndex === index ? brandColor : 'rgba(255,255,255,0.5)',
-                                        transition: 'all 0.3s ease',
-                                        cursor: 'pointer'
-                                    }}
-                                />
-                            ))}
-                        </div>
+                            <div className="position-absolute bottom-0 start-50 translate-middle-x mb-4 d-flex gap-2" style={{ zIndex: 4 }}>
+                                {images.map((_, index) => (
+                                    <button
+                                        key={index}
+                                        aria-label={`Show image ${index + 1}`}
+                                        onClick={() => setCurrentImageIndex(index)}
+                                        className="border-0 p-0"
+                                        style={{
+                                            width: currentImageIndex === index ? '22px' : '8px',
+                                            height: '8px',
+                                            borderRadius: '999px',
+                                            backgroundColor: currentImageIndex === index ? '#fff' : 'rgba(255,255,255,0.5)',
+                                            transition: 'all 0.3s ease',
+                                            cursor: 'pointer'
+                                        }}
+                                    />
+                                ))}
+                            </div>
+                        </>
                     )}
                 </div>
             </div>
@@ -655,18 +690,18 @@ const PackageDetails = () => {
                             </div>
 
                             <div className="bg-light p-3 p-md-4 rounded-4 mb-3 mb-md-4">
-                                <div className="d-flex justify-content-between mb-3 border-bottom pb-2">
+                                <div className="d-flex justify-content-between gap-3 mb-3 border-bottom pb-2">
                                     <span className="text-secondary" style={{ fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>
                                         <i className="bi bi-geo-fill me-2"></i>Land Ownership (Your proportinate share of the resort)
                                     </span>
-                                    <span className="fw-bold" style={{ fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>{packageData.land}</span>
+                                    <span className="fw-bold text-nowrap" style={{ fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>{packageData.land}</span>
                                 </div>
 
-                                <div className="d-flex justify-content-between">
+                                <div className="d-flex justify-content-between gap-3">
                                     <span className="text-secondary" style={{ fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>
                                         <i className="bi bi-aspect-ratio me-2"></i>Room Size (built up accommadation area)
                                     </span>
-                                    <span className="fw-bold" style={{ fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>{packageData.total_size}</span>
+                                    <span className="fw-bold text-nowrap" style={{ fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>{packageData.total_size}</span>
                                 </div>
                             </div>
 
@@ -703,7 +738,7 @@ const PackageDetails = () => {
                                     </ul>
                                 </div>
                             ) : packageData.description ? (
-                                <p className="text-muted mb-3 mb-md-4" style={{ textAlign: 'justify', fontSize: 'clamp(0.8rem, 3vw, 0.9rem)' }}>
+                                <p className="text-muted mb-3 mb-md-4" style={{ textAlign: 'justify', fontSize: 'clamp(0.8rem, 3vw, 0.9rem)', whiteSpace: 'pre-line' }}>
                                     <i className="bi bi-chat-quote me-2"></i>
                                     {packageData.description}
                                 </p>
@@ -792,10 +827,6 @@ const PackageDetails = () => {
                                         ))}
                                     </span>
                                 </address>
-
-                               
-
-                               
                             </div>
                         </div>
 
@@ -835,7 +866,7 @@ const PackageDetails = () => {
                         <div className="row g-2 g-md-3">
                             {benefitsData.benefits.map((benefit, index) => (
                                 <div className={index === benefitsData.benefits.length - 1 ? "col-12" : "col-12 col-md-6"} key={index}>
-                                    <div className="p-3 p-md-4 bg-white rounded-4 border shadow-sm h-100 d-flex gap-2 gap-md-3 hover-shadow transition-all" style={{ borderColor: `${brandColor}30 !important` }}>
+                                    <div className="p-3 p-md-4 bg-white rounded-4 border shadow-sm h-100 d-flex gap-2 gap-md-3 hover-shadow transition-all" style={{ borderColor: `${brandColor}30` }}>
                                         <div className="flex-shrink-0">
                                             <div className="text-white rounded-circle d-flex align-items-center justify-content-center"
                                                 style={{
@@ -867,7 +898,17 @@ const PackageDetails = () => {
 
             <style>{`
                 * { margin: 0; padding: 0; box-sizing: border-box; }
-                .transition-fade { transition: opacity 0.8s ease-in-out; }
+
+                /* ✅ Hero image slider */
+                .pd-hero { height: 60vh; min-height: 320px; }
+                .pd-hero-img {
+                    inset: 0;
+                    object-fit: cover;
+                    object-position: center;
+                    transition: opacity 0.8s ease-in-out;
+                }
+                @media (max-width: 576px) { .pd-hero { height: 45vh; min-height: 260px; } }
+
                 .hover-shadow:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important; }
                 .transition-all { transition: all 0.3s ease; }
                 .animate-title { animation: fadeInUp 1s ease-out; }
@@ -931,34 +972,6 @@ const PackageDetails = () => {
                     margin-top: 3px;
                     flex-shrink: 0;
                 }
-                .pd-loc-coords {
-                    display: inline-flex;
-                    align-items: center;
-                    align-self: flex-start;
-                    padding: 8px 14px;
-                    border-radius: 50px;
-                    background: rgba(255, 255, 255, 0.1);
-                    border: 1px solid rgba(255, 255, 255, 0.18);
-                    font-size: 0.85rem;
-                    letter-spacing: 0.3px;
-                    font-variant-numeric: tabular-nums;
-                }
-                .pd-loc-btn {
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    gap: 8px;
-                    padding: 12px 18px;
-                    border-radius: 50px;
-                    font-weight: 700;
-                    font-size: 0.9rem;
-                    text-decoration: none;
-                    transition: all 0.3s ease;
-                }
-                .pd-loc-btn-light { background: #fff; color: ${brandColor}; }
-                .pd-loc-btn-light:hover { background: #f6eee9; color: #3d1f0a; transform: translateY(-2px); }
-                .pd-loc-btn-outline { border: 2px solid rgba(255, 255, 255, 0.7); color: #fff; }
-                .pd-loc-btn-outline:hover { background: #fff; color: ${brandColor}; transform: translateY(-2px); }
 
                 .pd-map-wrap {
                     position: relative;

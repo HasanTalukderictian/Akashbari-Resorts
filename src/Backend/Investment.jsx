@@ -3,11 +3,50 @@ import Header from './Header';
 import Footer from './Footer';
 import Sidebar from './Sidebar';
 
+const API_BASE = (import.meta.env.VITE_BASE_URL || 'https://app.akashbariresort.com/api').replace(/\/+$/, '');
+// ছবির domain = API domain থেকে "/api" বাদ
+const STORAGE_BASE = API_BASE.replace(/\/api$/, '');
+const BRAND_COLOR = '#5e2e10';
+
+// Offline placeholder (via.placeholder.com বন্ধ হয়ে গেছে)
+const NO_IMAGE =
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="220"><rect width="100%" height="100%" fill="#f0f0f0"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="14" fill="#999">No Image</text></svg>');
+
+// "investment_packages/x.jpg" → "https://app.akashbariresort.com/storage/investment_packages/x.jpg"
+// blob:/data: (নতুন বাছাই করা ছবির preview) যেমন আছে তেমন থাকবে
+const getImageUrl = (path) => {
+    if (!path) return NO_IMAGE;
+    const value = String(path).trim();
+    if (/^(blob:|data:)/i.test(value)) return value;
+    if (/^https?:\/\//i.test(value) && !/localhost|127\.0\.0\.1/i.test(value)) return value;
+    const clean = value.replace(/^https?:\/*[^/]+/i, '').replace(/^\/+/, '').replace(/^storage\//, '').split('?')[0];
+    return `${STORAGE_BASE}/storage/${clean}`;
+};
+
+// images array / JSON string / single string — সবভাবেই array বানায়
+const toImageList = (images) => {
+    if (!images) return [];
+    if (Array.isArray(images)) return images.filter(Boolean);
+    if (typeof images === 'string') {
+        try {
+            const parsed = JSON.parse(images);
+            return Array.isArray(parsed) ? parsed.filter(Boolean) : [images];
+        } catch {
+            return [images];
+        }
+    }
+    return [];
+};
+
+const isTrue = (v) => v === true || v === 1 || v === '1';
+
 const Investment = ({ theme }) => {
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [showModal, setShowModal] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [deleteConfirm, setDeleteConfirm] = useState(null);
@@ -39,27 +78,34 @@ const Investment = ({ theme }) => {
     const [formData, setFormData] = useState(getEmptyForm());
     const [isEditing, setIsEditing] = useState(false);
 
-    const API_BASE = import.meta.env.VITE_BASE_URL || 'https://backend.akashbariresort.com/api';
-    const BRAND_COLOR = '#5e2e10';
-
     // Get authentication headers
-    const getAuthHeaders = () => {
-        const token = localStorage.getItem('token');
-        return {
-            'Authorization': `Bearer ${token}`,
-            'Role': localStorage.getItem('Role') || 'admin'
-        };
+    const getAuthHeaders = () => ({
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        'Role': localStorage.getItem('Role') || 'admin',
+        'Accept': 'application/json'
+    });
+
+    const handleAuthFailure = () => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('Role');
+        setAuthError("Session expired. Please login again.");
+        setTimeout(() => window.location.href = '/login', 2000);
     };
 
     // Check authentication
     const checkAuth = () => {
-        const token = localStorage.getItem('token');
-        if (!token) {
+        if (!localStorage.getItem('token')) {
             setAuthError("Please login to access this page");
             setTimeout(() => window.location.href = '/login', 2000);
             return false;
         }
         return true;
+    };
+
+    const revokeBlobs = (list) => {
+        (list || []).forEach(url => {
+            if (url && String(url).startsWith('blob:')) URL.revokeObjectURL(url);
+        });
     };
 
     // 1. Fetch data with authentication
@@ -70,23 +116,17 @@ const Investment = ({ theme }) => {
             setLoading(true);
             setAuthError(null);
 
-            const headers = getAuthHeaders();
             const response = await fetch(`${API_BASE}/get-investment`, {
                 method: 'GET',
-                headers: headers
+                headers: getAuthHeaders()
             });
 
-            if (response.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                setAuthError("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
-                return;
-            }
+            if (response.status === 401) return handleAuthFailure();
 
             const result = await response.json();
             if (result.status) {
-                setPackages(result.data || []);
+                const list = Array.isArray(result.data) ? result.data : (result.data?.data || []);
+                setPackages(list.map(pkg => ({ ...pkg, images: toImageList(pkg.images) })));
             } else {
                 console.error("Failed to fetch:", result.message);
                 setPackages([]);
@@ -106,15 +146,17 @@ const Investment = ({ theme }) => {
 
     // Handle image change
     const handleImageChange = (e) => {
-        const files = Array.from(e.target.files);
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
 
-        if (formData.imagePreview.length > 0) {
-            formData.imagePreview.forEach(url => {
-                if (url && url.startsWith('blob:')) {
-                    URL.revokeObjectURL(url);
-                }
-            });
+        const tooBig = files.find(f => f.size > 10 * 1024 * 1024);
+        if (tooBig) {
+            alert(`"${tooBig.name}" is larger than 10MB.`);
+            e.target.value = '';
+            return;
         }
+
+        revokeBlobs(formData.imagePreview);
 
         setFormData(prev => ({
             ...prev,
@@ -125,17 +167,11 @@ const Investment = ({ theme }) => {
 
     // ✅ Offer helpers (single field: offer)
     const addOffer = () => {
-        setFormData(prev => ({
-            ...prev,
-            offers: [...prev.offers, { offer: '' }]
-        }));
+        setFormData(prev => ({ ...prev, offers: [...prev.offers, { offer: '' }] }));
     };
 
     const removeOffer = (index) => {
-        setFormData(prev => ({
-            ...prev,
-            offers: prev.offers.filter((_, i) => i !== index)
-        }));
+        setFormData(prev => ({ ...prev, offers: prev.offers.filter((_, i) => i !== index) }));
     };
 
     const updateOffer = (index, value) => {
@@ -166,7 +202,7 @@ const Investment = ({ theme }) => {
             : `${API_BASE}/add-investment`;
 
         try {
-            setLoading(true);
+            setSaving(true);
             const sendData = new FormData();
 
             sendData.append('title', formData.title.trim());
@@ -187,44 +223,46 @@ const Investment = ({ theme }) => {
                 .map(o => ({ offer: o.offer.trim() }));
             sendData.append('offers', JSON.stringify(cleanedOffers));
 
-            if (formData.images && formData.images.length > 0) {
-                formData.images.forEach((image) => {
-                    sendData.append('images[]', image);
-                });
-            }
+            (formData.images || []).forEach((image) => {
+                sendData.append('images[]', image);
+            });
 
-            const headers = getAuthHeaders();
             const response = await fetch(url, {
                 method: 'POST',
-                headers: {
-                    'Authorization': headers.Authorization
-                },
+                headers: getAuthHeaders(), // Content-Type দিচ্ছি না — browser নিজে সেট করবে
                 body: sendData
             });
 
-            if (response.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                setAuthError("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
+            if (response.status === 401) return handleAuthFailure();
+            if (response.status === 413) {
+                alert("Images are too large for the server upload limit.");
                 return;
             }
 
             const result = await response.json();
 
             if (result.status) {
-                await fetchPackages();
+                // Response এর package দিয়ে সাথে সাথে card update — নতুন ছবি সাথে সাথে দেখাবে
+                if (result.data?.id) {
+                    const saved = { ...result.data, images: toImageList(result.data.images) };
+                    setPackages(prev => {
+                        const exists = prev.some(p => p.id === saved.id);
+                        return exists ? prev.map(p => (p.id === saved.id ? saved : p)) : [saved, ...prev];
+                    });
+                }
                 closeModal();
+                fetchPackages();
                 alert(isEditing ? "Package updated successfully!" : "Package added successfully!");
             } else {
-                alert(result.message || result.error || "Validation Error");
+                const firstError = result.errors ? Object.values(result.errors).flat()[0] : null;
+                alert(firstError || result.message || result.error || "Validation Error");
             }
 
         } catch (error) {
             console.error("Save error:", error);
             alert("Server Error. Please try again.");
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
 
@@ -233,25 +271,18 @@ const Investment = ({ theme }) => {
         if (!checkAuth()) return;
 
         try {
-            setLoading(true);
-            const headers = getAuthHeaders();
+            setSaving(true);
 
             const response = await fetch(`${API_BASE}/del-investment/${id}`, {
                 method: 'DELETE',
-                headers: headers
+                headers: getAuthHeaders()
             });
 
-            if (response.status === 401) {
-                localStorage.removeItem('token');
-                localStorage.removeItem('Role');
-                setAuthError("Session expired. Please login again.");
-                setTimeout(() => window.location.href = '/login', 2000);
-                return;
-            }
+            if (response.status === 401) return handleAuthFailure();
 
             const result = await response.json();
             if (result.status) {
-                await fetchPackages();
+                setPackages(prev => prev.filter(p => p.id !== id));
                 setDeleteConfirm(null);
                 alert("Package deleted successfully!");
             } else {
@@ -261,25 +292,15 @@ const Investment = ({ theme }) => {
             console.error("Delete error:", error);
             alert("Failed to delete package");
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
 
     // Open modal for add/edit
     const openModal = (item = null) => {
-        if (item) {
-            let imagePreviewArray = [];
-            if (item.images && Array.isArray(item.images)) {
-                imagePreviewArray = item.images;
-            } else if (item.images && typeof item.images === 'string') {
-                try {
-                    const parsed = JSON.parse(item.images);
-                    imagePreviewArray = Array.isArray(parsed) ? parsed : [item.images];
-                } catch {
-                    imagePreviewArray = [item.images];
-                }
-            }
+        revokeBlobs(formData.imagePreview);
 
+        if (item) {
             setFormData({
                 id: item.id || '',
                 title: item.title || '',
@@ -292,9 +313,10 @@ const Investment = ({ theme }) => {
                 total_size: item.total_size || '',
                 description: item.description || '',
                 images: [],
-                imagePreview: imagePreviewArray,
-                is_popular: item.is_popular == 1 || item.is_popular === true,
-                is_sold_out: item.is_sold_out == 1 || item.is_sold_out === true,
+                // পুরনো ছবির path → পুরো URL (আগে শুধু path ছিল, তাই preview ভাঙা দেখাত)
+                imagePreview: toImageList(item.images).map(getImageUrl),
+                is_popular: isTrue(item.is_popular),
+                is_sold_out: isTrue(item.is_sold_out),
                 // ✅ Backend returns offers as [{id, offer, sort_order}]
                 offers: Array.isArray(item.offers)
                     ? item.offers.map(o => ({ offer: o.offer || '' }))
@@ -302,13 +324,6 @@ const Investment = ({ theme }) => {
             });
             setIsEditing(true);
         } else {
-            if (formData.imagePreview.length > 0) {
-                formData.imagePreview.forEach(url => {
-                    if (url && url.startsWith('blob:')) {
-                        URL.revokeObjectURL(url);
-                    }
-                });
-            }
             setFormData(getEmptyForm());
             setIsEditing(false);
         }
@@ -317,13 +332,7 @@ const Investment = ({ theme }) => {
 
     // Close modal
     const closeModal = () => {
-        if (formData.imagePreview.length > 0) {
-            formData.imagePreview.forEach(url => {
-                if (url && url.startsWith('blob:')) {
-                    URL.revokeObjectURL(url);
-                }
-            });
-        }
+        revokeBlobs(formData.imagePreview);
         setShowModal(false);
         setFormData(getEmptyForm());
         setIsEditing(false);
@@ -341,8 +350,8 @@ const Investment = ({ theme }) => {
 
     // Statistics
     const totalPackages = packages.length;
-    const popularPackages = packages.filter(item => item.is_popular == 1).length;
-    const soldOutPackages = packages.filter(item => item.is_sold_out == 1).length;
+    const popularPackages = packages.filter(item => isTrue(item.is_popular)).length;
+    const soldOutPackages = packages.filter(item => isTrue(item.is_sold_out)).length;
 
     const currentTheme = theme || {
         isDarkMode,
@@ -357,16 +366,20 @@ const Investment = ({ theme }) => {
         success: '#10b981',
         warning: '#f59e0b'
     };
+    const danger = currentTheme.danger || '#ef4444';
+    const success = currentTheme.success || '#10b981';
+    const gradient = currentTheme.primaryGradient || `linear-gradient(135deg, ${BRAND_COLOR} 0%, ${BRAND_COLOR}dd 100%)`;
+    const textLight = currentTheme.textLight || '#6c757d';
 
     const styles = {
         container: { backgroundColor: currentTheme.bg, minHeight: '100vh', transition: 'all 0.3s ease' },
         mainContent: { flex: 1, overflowY: 'auto', padding: '30px' },
         pageHeader: { marginBottom: '30px' },
         pageTitle: {
-            fontSize: '28px', fontWeight: '700', background: currentTheme.primaryGradient,
+            fontSize: '28px', fontWeight: '700', background: gradient,
             WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', marginBottom: '8px'
         },
-        pageSubtitle: { color: currentTheme.textLight, fontSize: '14px' },
+        pageSubtitle: { color: textLight, fontSize: '14px' },
         alert: {
             padding: '12px 20px', backgroundColor: 'rgba(254, 112, 150, 0.15)',
             color: '#fe7096', borderRadius: '8px', marginBottom: '20px', fontWeight: '500'
@@ -380,28 +393,28 @@ const Investment = ({ theme }) => {
             border: `1px solid ${currentTheme.border}`, transition: 'all 0.3s ease', cursor: 'pointer'
         },
         statIcon: {
-            width: '50px', height: '50px', borderRadius: '12px', background: currentTheme.primaryGradient,
+            width: '50px', height: '50px', borderRadius: '12px', background: gradient,
             display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', marginBottom: '16px'
         },
         statValue: { fontSize: '28px', fontWeight: '700', color: currentTheme.text, marginBottom: '4px' },
-        statLabel: { fontSize: '13px', color: currentTheme.textLight, fontWeight: '500' },
+        statLabel: { fontSize: '13px', color: textLight, fontWeight: '500' },
         toolbar: {
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             marginBottom: '24px', flexWrap: 'wrap', gap: '16px'
         },
         searchBox: {
             padding: '12px 20px', borderRadius: '12px', border: `1px solid ${currentTheme.border}`,
-            backgroundColor: currentTheme.card, color: currentTheme.text, width: '300px',
+            backgroundColor: currentTheme.card, color: currentTheme.text, width: '100%', maxWidth: '300px',
             fontSize: '14px', outline: 'none', transition: 'all 0.3s'
         },
         addBtn: {
-            background: currentTheme.primaryGradient, color: 'white', border: 'none',
+            background: gradient, color: 'white', border: 'none',
             padding: '12px 28px', borderRadius: '12px', cursor: 'pointer', fontSize: '14px',
             fontWeight: '600', transition: 'all 0.3s', display: 'flex', alignItems: 'center',
             gap: '8px', boxShadow: `0 4px 15px ${BRAND_COLOR}4D`
         },
         packagesGrid: {
-            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))',
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(350px, 100%), 1fr))',
             gap: '24px', marginBottom: '30px'
         },
         packageCard: {
@@ -410,23 +423,19 @@ const Investment = ({ theme }) => {
         },
         cardHeader: {
             padding: '20px', borderBottom: `1px solid ${currentTheme.border}`,
-            background: currentTheme.primaryGradient, color: 'white'
+            background: gradient, color: 'white'
         },
-        packageTitle: { fontSize: '20px', fontWeight: '700', marginBottom: '8px' },
-        discountBadge: {
-            position: 'absolute', top: '20px', right: '20px', backgroundColor: currentTheme.warning,
-            color: 'white', padding: '5px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: '600'
-        },
+        packageTitle: { fontSize: '20px', fontWeight: '700', marginBottom: 0 },
         cardBody: { padding: '20px' },
         infoRow: {
             display: 'flex', justifyContent: 'space-between', marginBottom: '12px',
             paddingBottom: '12px', borderBottom: `1px solid ${currentTheme.border}`
         },
-        infoLabel: { fontSize: '13px', color: currentTheme.textLight, fontWeight: '500' },
+        infoLabel: { fontSize: '13px', color: textLight, fontWeight: '500' },
         infoValue: { fontSize: '14px', fontWeight: '600', color: currentTheme.text },
         description: {
-            fontSize: '13px', color: currentTheme.textLight, lineHeight: '1.5',
-            marginTop: '12px', marginBottom: '16px'
+            fontSize: '13px', color: textLight, lineHeight: '1.5',
+            marginTop: '12px', marginBottom: '16px', whiteSpace: 'pre-line'
         },
         cardActions: {
             display: 'flex', gap: '10px', marginTop: '16px',
@@ -438,10 +447,15 @@ const Investment = ({ theme }) => {
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
         },
         editBtn: { backgroundColor: `${BRAND_COLOR}15`, color: BRAND_COLOR },
-        deleteBtn: { backgroundColor: `${currentTheme.danger}20`, color: currentTheme.danger },
+        deleteBtn: { backgroundColor: `${danger}20`, color: danger },
         statusBadge: {
-            position: 'absolute', top: '20px', left: '20px', padding: '4px 12px',
+            position: 'absolute', top: '16px', padding: '4px 12px', color: 'white',
             borderRadius: '20px', fontSize: '11px', fontWeight: '600', zIndex: 1
+        },
+        photoCount: {
+            position: 'absolute', right: '10px', bottom: '10px', zIndex: 1,
+            backgroundColor: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '11px', fontWeight: 600,
+            padding: '3px 9px', borderRadius: '999px'
         },
         pagination: {
             display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', marginTop: '20px'
@@ -451,17 +465,17 @@ const Investment = ({ theme }) => {
             backgroundColor: currentTheme.card, color: currentTheme.text, cursor: 'pointer',
             transition: 'all 0.3s', display: 'flex', alignItems: 'center', justifyContent: 'center'
         },
-        activePage: { background: currentTheme.primaryGradient, color: 'white', border: 'none' },
-        emptyState: { textAlign: 'center', padding: '60px', color: currentTheme.textLight },
-        loadingSpinner: { textAlign: 'center', padding: '60px', color: currentTheme.textLight },
+        activePage: { background: gradient, color: 'white', border: 'none' },
+        emptyState: { textAlign: 'center', padding: '60px', color: textLight },
+        loadingSpinner: { textAlign: 'center', padding: '60px', color: textLight },
         modalOverlay: {
             position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 2000, backdropFilter: 'blur(8px)'
+            zIndex: 2000, backdropFilter: 'blur(8px)', padding: '16px'
         },
         modal: {
-            backgroundColor: currentTheme.card, borderRadius: '24px', width: '700px',
-            maxWidth: '90%', maxHeight: '90vh', overflowY: 'auto'
+            backgroundColor: currentTheme.card, color: currentTheme.text, borderRadius: '24px', width: '700px',
+            maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto'
         },
         modalHeader: {
             padding: '24px', borderBottom: `1px solid ${currentTheme.border}`,
@@ -490,6 +504,12 @@ const Investment = ({ theme }) => {
         return price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     };
 
+    // ছবি load না হলে একবার placeholder বসাও (বারবার চেষ্টা করবে না)
+    const onImgError = (e) => {
+        e.currentTarget.onerror = null;
+        e.currentTarget.src = NO_IMAGE;
+    };
+
     return (
         <div style={styles.container}>
             <style>
@@ -498,10 +518,10 @@ const Investment = ({ theme }) => {
                     @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
                     .stat-card:hover { transform: translateY(-4px); box-shadow: 0 8px 25px ${BRAND_COLOR}26; }
                     .package-card:hover { transform: translateY(-6px); box-shadow: 0 12px 35px ${BRAND_COLOR}33; }
-                    button:hover { transform: translateY(-2px); }
+                    .inv-btn:hover:not(:disabled) { transform: translateY(-2px); }
                     .search-box:focus { border-color: ${BRAND_COLOR}; box-shadow: 0 0 0 3px ${BRAND_COLOR}1A; }
                     .package-card { animation: slideUp 0.3s ease; }
-                    .modal-content { animation: fadeIn 0.3s ease; }
+                    @media (max-width: 576px) { .inv-main { padding: 16px !important; } }
                 `}
             </style>
 
@@ -515,7 +535,7 @@ const Investment = ({ theme }) => {
                         toggleSidebar={() => setIsCollapsed(!isCollapsed)}
                     />
 
-                    <div style={styles.mainContent}>
+                    <div style={styles.mainContent} className="inv-main">
                         <div style={styles.pageHeader}>
                             <h1 style={styles.pageTitle}>Investment Packages</h1>
                             <p style={styles.pageSubtitle}>Manage your premium investment opportunities</p>
@@ -558,7 +578,7 @@ const Investment = ({ theme }) => {
                                     setCurrentPage(1);
                                 }}
                             />
-                            <button style={styles.addBtn} onClick={() => openModal()} disabled={loading}>
+                            <button className="inv-btn" style={styles.addBtn} onClick={() => openModal()} disabled={saving}>
                                 <i className="bi bi-plus-circle"></i> Add New Package
                             </button>
                         </div>
@@ -573,132 +593,149 @@ const Investment = ({ theme }) => {
                         ) : currentItems.length > 0 ? (
                             <>
                                 <div style={styles.packagesGrid}>
-                                    {currentItems.map((item) => (
-                                        <div key={item.id} className="package-card" style={styles.packageCard}>
-                                            {item.is_popular == 1 && (
-                                                <div style={{ ...styles.statusBadge, backgroundColor: currentTheme.success }}>
-                                                    🔥 Popular
-                                                </div>
-                                            )}
-                                            {item.is_sold_out == 1 && (
-                                                <div style={{ ...styles.statusBadge, backgroundColor: currentTheme.danger }}>
-                                                    ❌ Sold Out
-                                                </div>
-                                            )}
+                                    {currentItems.map((item) => {
+                                        const images = toImageList(item.images);
+                                        const shown = images.slice(0, 4);
+                                        return (
+                                            <div key={item.id} className="package-card" style={styles.packageCard}>
+                                                {isTrue(item.is_popular) && (
+                                                    <div style={{ ...styles.statusBadge, left: '16px', backgroundColor: success }}>
+                                                        🔥 Popular
+                                                    </div>
+                                                )}
+                                                {isTrue(item.is_sold_out) && (
+                                                    <div style={{ ...styles.statusBadge, right: '16px', backgroundColor: danger }}>
+                                                        ❌ Sold Out
+                                                    </div>
+                                                )}
 
-                                            {item.discount && item.discount > 0 && (
-                                                <div style={styles.discountBadge}>{item.discount}% OFF</div>
-                                            )}
-
-                                            {item.images && item.images.length > 0 && (
-                                                <div
-                                                    style={{
-                                                        display: 'grid',
-                                                        gridTemplateColumns: item.images.length > 1 ? 'repeat(2, 1fr)' : '1fr',
-                                                        gap: '2px',
-                                                        height: '220px',
-                                                        overflow: 'hidden'
-                                                    }}
-                                                >
-                                                    {item.images.slice(0, 4).map((img, index) => (
-                                                        <img
-                                                            key={index}
-                                                            src={img}
-                                                            alt="package"
-                                                            style={{ width: '100%', height: '220px', objectFit: 'cover' }}
-                                                            onError={(e) => {
-                                                                e.target.src = 'https://via.placeholder.com/400x220?text=No+Image';
+                                                {/* Images */}
+                                                <div style={{ position: 'relative' }}>
+                                                    {shown.length > 0 ? (
+                                                        <div
+                                                            style={{
+                                                                display: 'grid',
+                                                                gridTemplateColumns: shown.length > 1 ? 'repeat(2, 1fr)' : '1fr',
+                                                                gridAutoRows: shown.length > 2 ? '109px' : '220px',
+                                                                gap: '2px',
+                                                                height: '220px',
+                                                                overflow: 'hidden',
+                                                                backgroundColor: currentTheme.border
                                                             }}
-                                                        />
-                                                    ))}
-                                                </div>
-                                            )}
-
-                                            <div style={styles.cardHeader}>
-                                                <h3 style={styles.packageTitle}>{item.title}</h3>
-                                            </div>
-
-                                            <div style={styles.cardBody}>
-                                                <div style={styles.infoRow}>
-                                                    <span style={styles.infoLabel}>Share Price</span>
-                                                    <span style={styles.infoValue}>৳ {formatPrice(item.share_price || '0')}</span>
-                                                </div>
-                                                <div style={styles.infoRow}>
-                                                    <span style={styles.infoLabel}>Discount Price</span>
-                                                    <span style={styles.infoValue}>৳ {formatPrice(item.price || '0')}</span>
-                                                </div>
-                                                <div style={styles.infoRow}>
-                                                    <span style={styles.infoLabel}>Full Payment Price</span>
-                                                    <span style={styles.infoValue}>৳ {formatPrice(item.discount || '0')}</span>
-                                                </div>
-                                                {item.installment_value && (
-                                                    <div style={styles.infoRow}>
-                                                        <span style={styles.infoLabel}>Installment Value</span>
-                                                        <span style={styles.infoValue}>৳ {formatPrice(item.installment_value)}</span>
-                                                    </div>
-                                                )}
-                                                <div style={styles.infoRow}>
-                                                    <span style={styles.infoLabel}>Land Size</span>
-                                                    <span style={styles.infoValue}>{item.land || 'N/A'} sqft</span>
-                                                </div>
-                                                <div style={styles.infoRow}>
-                                                    <span style={styles.infoLabel}>Building Size</span>
-                                                    <span style={styles.infoValue}>{item.building || 'N/A'} sqft</span>
-                                                </div>
-                                                <div style={styles.infoRow}>
-                                                    <span style={styles.infoLabel}>Total Size</span>
-                                                    <span style={styles.infoValue}>{item.total_size || 'N/A'} sqft</span>
-                                                </div>
-                                                {item.description && (
-                                                    <div style={styles.description}>
-                                                        <strong>Description:</strong><br />
-                                                        {item.description}
-                                                    </div>
-                                                )}
-
-                                                {/* ✅ Offers on card — item.offers is [{id, offer, sort_order}] */}
-                                                {item.offers && item.offers.length > 0 && (
-                                                    <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: `1px solid ${currentTheme.border}` }}>
-                                                        <div style={{ fontSize: '12px', fontWeight: '600', color: currentTheme.text, marginBottom: '8px' }}>
-                                                            🎁 Available Offers
+                                                        >
+                                                            {shown.map((img, index) => (
+                                                                <img
+                                                                    key={index}
+                                                                    src={getImageUrl(img)}
+                                                                    alt={`${item.title} ${index + 1}`}
+                                                                    loading="lazy"
+                                                                    style={{
+                                                                        width: '100%', height: '100%', objectFit: 'cover', display: 'block',
+                                                                        // ৩টা ছবি হলে প্রথমটা পুরো বাম পাশ জুড়ে
+                                                                        ...(shown.length === 3 && index === 0 ? { gridRow: 'span 2' } : {})
+                                                                    }}
+                                                                    onError={onImgError}
+                                                                />
+                                                            ))}
                                                         </div>
-                                                        {item.offers.map((offer, i) => (
-                                                            <div
-                                                                key={i}
-                                                                style={{
-                                                                    fontSize: '12px',
-                                                                    padding: '6px 10px',
-                                                                    marginBottom: '4px',
-                                                                    borderRadius: '8px',
-                                                                    backgroundColor: `${BRAND_COLOR}10`,
-                                                                    color: currentTheme.text
-                                                                }}
-                                                            >
-                                                                <strong>Offer {i + 1}:</strong> {offer.offer}
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
+                                                    ) : (
+                                                        <img src={NO_IMAGE} alt="No image" style={{ width: '100%', height: '220px', objectFit: 'cover', display: 'block' }} />
+                                                    )}
+                                                    {images.length > 0 && (
+                                                        <span style={styles.photoCount}>
+                                                            <i className="bi bi-images me-1"></i>{images.length}
+                                                        </span>
+                                                    )}
+                                                </div>
 
-                                                <div style={styles.cardActions}>
-                                                    <button
-                                                        style={{ ...styles.actionBtn, ...styles.editBtn }}
-                                                        onClick={() => openModal(item)}
-                                                        disabled={loading}
-                                                    >
-                                                        <i className="bi bi-pencil"></i> Edit
-                                                    </button>
-                                                    <button
-                                                        style={{ ...styles.actionBtn, ...styles.deleteBtn }}
-                                                        onClick={() => setDeleteConfirm(item)}
-                                                        disabled={loading}
-                                                    >
-                                                        <i className="bi bi-trash"></i> Delete
-                                                    </button>
+                                                <div style={styles.cardHeader}>
+                                                    <h3 style={styles.packageTitle}>{item.title}</h3>
+                                                </div>
+
+                                                <div style={styles.cardBody}>
+                                                    <div style={styles.infoRow}>
+                                                        <span style={styles.infoLabel}>Share Price</span>
+                                                        <span style={styles.infoValue}>৳ {formatPrice(item.share_price || '0')}</span>
+                                                    </div>
+                                                    <div style={styles.infoRow}>
+                                                        <span style={styles.infoLabel}>Discount Price</span>
+                                                        <span style={styles.infoValue}>৳ {formatPrice(item.price || '0')}</span>
+                                                    </div>
+                                                    <div style={styles.infoRow}>
+                                                        <span style={styles.infoLabel}>Full Payment Price</span>
+                                                        <span style={styles.infoValue}>৳ {formatPrice(item.discount || '0')}</span>
+                                                    </div>
+                                                    {item.installment_value && (
+                                                        <div style={styles.infoRow}>
+                                                            <span style={styles.infoLabel}>Installment Value</span>
+                                                            <span style={styles.infoValue}>৳ {formatPrice(item.installment_value)}</span>
+                                                        </div>
+                                                    )}
+                                                    <div style={styles.infoRow}>
+                                                        <span style={styles.infoLabel}>Land Size</span>
+                                                        <span style={styles.infoValue}>{item.land || 'N/A'}</span>
+                                                    </div>
+                                                    <div style={styles.infoRow}>
+                                                        <span style={styles.infoLabel}>Building Size</span>
+                                                        <span style={styles.infoValue}>{item.building || 'N/A'}</span>
+                                                    </div>
+                                                    <div style={styles.infoRow}>
+                                                        <span style={styles.infoLabel}>Total Size</span>
+                                                        <span style={styles.infoValue}>{item.total_size || 'N/A'}</span>
+                                                    </div>
+                                                    {item.description && (
+                                                        <div style={styles.description}>
+                                                            <strong>Description:</strong><br />
+                                                            {item.description}
+                                                        </div>
+                                                    )}
+
+                                                    {/* ✅ Offers on card — item.offers is [{id, offer, sort_order}] */}
+                                                    {item.offers && item.offers.length > 0 && (
+                                                        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: `1px solid ${currentTheme.border}` }}>
+                                                            <div style={{ fontSize: '12px', fontWeight: '600', color: currentTheme.text, marginBottom: '8px' }}>
+                                                                🎁 Available Offers
+                                                            </div>
+                                                            {item.offers.map((offer, i) => (
+                                                                <div
+                                                                    key={offer.id || i}
+                                                                    style={{
+                                                                        fontSize: '12px',
+                                                                        padding: '6px 10px',
+                                                                        marginBottom: '4px',
+                                                                        borderRadius: '8px',
+                                                                        backgroundColor: `${BRAND_COLOR}10`,
+                                                                        color: currentTheme.text
+                                                                    }}
+                                                                >
+                                                                    <strong>Offer {i + 1}:</strong> {offer.offer}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+
+                                                    <div style={styles.cardActions}>
+                                                        <button
+                                                            className="inv-btn"
+                                                            style={{ ...styles.actionBtn, ...styles.editBtn }}
+                                                            onClick={() => openModal(item)}
+                                                            disabled={saving}
+                                                        >
+                                                            <i className="bi bi-pencil"></i> Edit
+                                                        </button>
+                                                        <button
+                                                            className="inv-btn"
+                                                            style={{ ...styles.actionBtn, ...styles.deleteBtn }}
+                                                            onClick={() => setDeleteConfirm(item)}
+                                                            disabled={saving}
+                                                        >
+                                                            <i className="bi bi-trash"></i> Delete
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
 
                                 {totalPages > 1 && (
@@ -734,11 +771,11 @@ const Investment = ({ theme }) => {
                             <div style={styles.emptyState}>
                                 <div style={{ fontSize: '64px', marginBottom: '16px' }}>🏘️</div>
                                 <h4>No Investment Packages Found</h4>
-                                <p style={{ color: currentTheme.textLight, marginBottom: '20px' }}>
+                                <p style={{ color: textLight, marginBottom: '20px' }}>
                                     {searchTerm ? `No results found for "${searchTerm}"` : 'Start by adding your first investment package'}
                                 </p>
                                 {!searchTerm && (
-                                    <button style={styles.addBtn} onClick={() => openModal()}>
+                                    <button className="inv-btn" style={{ ...styles.addBtn, margin: '0 auto' }} onClick={() => openModal()}>
                                         <i className="bi bi-plus-circle"></i> Add New Package
                                     </button>
                                 )}
@@ -752,7 +789,7 @@ const Investment = ({ theme }) => {
 
             {/* Add/Edit Modal */}
             {showModal && (
-                <div style={styles.modalOverlay} onClick={closeModal}>
+                <div style={styles.modalOverlay} onClick={() => !saving && closeModal()}>
                     <div style={styles.modal} onClick={e => e.stopPropagation()}>
                         <form onSubmit={handleSave}>
                             <div style={styles.modalHeader}>
@@ -762,6 +799,7 @@ const Investment = ({ theme }) => {
                                 <button
                                     type="button"
                                     onClick={closeModal}
+                                    disabled={saving}
                                     style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: currentTheme.text }}
                                 >×</button>
                             </div>
@@ -776,7 +814,7 @@ const Investment = ({ theme }) => {
                                             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                                             placeholder="e.g., Premium Garden Villa"
                                             required
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-6">
@@ -788,7 +826,7 @@ const Investment = ({ theme }) => {
                                             onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                                             placeholder="e.g., 500000"
                                             required
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-6">
@@ -800,7 +838,7 @@ const Investment = ({ theme }) => {
                                             onChange={(e) => setFormData({ ...formData, share_price: e.target.value })}
                                             placeholder="e.g., 100000"
                                             required
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-6">
@@ -811,7 +849,7 @@ const Investment = ({ theme }) => {
                                             value={formData.discount}
                                             onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
                                             placeholder="e.g., 10000"
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-6">
@@ -822,7 +860,7 @@ const Investment = ({ theme }) => {
                                             value={formData.installment_value}
                                             onChange={(e) => setFormData({ ...formData, installment_value: e.target.value })}
                                             placeholder="e.g., 25000"
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-4">
@@ -833,7 +871,7 @@ const Investment = ({ theme }) => {
                                             value={formData.land}
                                             onChange={(e) => setFormData({ ...formData, land: e.target.value })}
                                             placeholder="e.g., 25 sft"
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-4">
@@ -844,7 +882,7 @@ const Investment = ({ theme }) => {
                                             value={formData.building}
                                             onChange={(e) => setFormData({ ...formData, building: e.target.value })}
                                             placeholder="e.g., 25 sft"
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
                                     <div className="col-md-4">
@@ -855,7 +893,7 @@ const Investment = ({ theme }) => {
                                             value={formData.total_size}
                                             onChange={(e) => setFormData({ ...formData, total_size: e.target.value })}
                                             placeholder="e.g., 378 sft"
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
 
@@ -874,8 +912,9 @@ const Investment = ({ theme }) => {
                                             </label>
                                             <button
                                                 type="button"
+                                                className="inv-btn"
                                                 onClick={addOffer}
-                                                disabled={loading}
+                                                disabled={saving}
                                                 style={{ ...styles.addBtn, padding: '8px 16px', fontSize: '13px' }}
                                             >
                                                 <i className="bi bi-plus-circle"></i> Add New Offer
@@ -886,7 +925,7 @@ const Investment = ({ theme }) => {
                                             <div style={{
                                                 padding: '16px',
                                                 textAlign: 'center',
-                                                color: currentTheme.textLight,
+                                                color: textLight,
                                                 fontSize: '13px',
                                                 border: `1px dashed ${currentTheme.border}`,
                                                 borderRadius: '10px'
@@ -914,11 +953,11 @@ const Investment = ({ theme }) => {
                                                         <button
                                                             type="button"
                                                             onClick={() => removeOffer(index)}
-                                                            disabled={loading}
+                                                            disabled={saving}
                                                             style={{
                                                                 background: 'transparent',
                                                                 border: 'none',
-                                                                color: currentTheme.danger,
+                                                                color: danger,
                                                                 cursor: 'pointer',
                                                                 fontSize: '16px'
                                                             }}
@@ -932,7 +971,7 @@ const Investment = ({ theme }) => {
                                                         placeholder="Enter offer details (e.g., 10% discount on full payment)"
                                                         value={offer.offer}
                                                         onChange={(e) => updateOffer(index, e.target.value)}
-                                                        disabled={loading}
+                                                        disabled={saving}
                                                     />
                                                 </div>
                                             ))
@@ -947,7 +986,7 @@ const Investment = ({ theme }) => {
                                             value={formData.description}
                                             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                                             placeholder="Describe the investment package..."
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
                                     </div>
 
@@ -956,13 +995,15 @@ const Investment = ({ theme }) => {
                                         <input
                                             type="file"
                                             multiple
-                                            accept="image/*"
+                                            accept="image/jpeg,image/png,image/webp"
                                             style={styles.input}
                                             onChange={handleImageChange}
-                                            disabled={loading}
+                                            disabled={saving}
                                         />
-                                        <small style={{ color: currentTheme.textLight, display: 'block', marginTop: '5px' }}>
+                                        <small style={{ color: textLight, display: 'block', marginTop: '5px' }}>
                                             You can select multiple images (Max 10MB each)
+                                            {isEditing && formData.images.length === 0 && ' · No new image selected — current images will stay.'}
+                                            {isEditing && formData.images.length > 0 && ' · New images selected.'}
                                         </small>
 
                                         {formData.imagePreview && formData.imagePreview.length > 0 && (
@@ -975,7 +1016,7 @@ const Investment = ({ theme }) => {
                                                 {formData.imagePreview.map((img, index) => (
                                                     <div key={index} style={{ position: 'relative' }}>
                                                         <img
-                                                            src={img}
+                                                            src={getImageUrl(img)}
                                                             alt="preview"
                                                             style={{
                                                                 width: '100%',
@@ -984,10 +1025,15 @@ const Investment = ({ theme }) => {
                                                                 borderRadius: '10px',
                                                                 border: `1px solid ${currentTheme.border}`
                                                             }}
-                                                            onError={(e) => {
-                                                                e.target.src = 'https://via.placeholder.com/100x100?text=Error';
-                                                            }}
+                                                            onError={onImgError}
                                                         />
+                                                        <span style={{
+                                                            position: 'absolute', left: '6px', bottom: '6px',
+                                                            backgroundColor: 'rgba(0,0,0,0.6)', color: '#fff',
+                                                            fontSize: '10px', fontWeight: 600, padding: '1px 7px', borderRadius: '999px'
+                                                        }}>
+                                                            {formData.images.length > 0 ? 'New' : 'Current'}
+                                                        </span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -1002,7 +1048,7 @@ const Investment = ({ theme }) => {
                                                 checked={formData.is_popular}
                                                 onChange={(e) => setFormData({ ...formData, is_popular: e.target.checked })}
                                                 style={{ cursor: 'pointer' }}
-                                                disabled={loading}
+                                                disabled={saving}
                                             />
                                             <label className="form-check-label" htmlFor="is_popular" style={{ color: currentTheme.text }}>
                                                 ⭐ Mark as Popular
@@ -1018,9 +1064,9 @@ const Investment = ({ theme }) => {
                                                 checked={formData.is_sold_out}
                                                 onChange={(e) => setFormData({ ...formData, is_sold_out: e.target.checked })}
                                                 style={{ cursor: 'pointer' }}
-                                                disabled={loading}
+                                                disabled={saving}
                                             />
-                                            <label className="form-check-label" htmlFor="is_sold_out" style={{ color: currentTheme.danger }}>
+                                            <label className="form-check-label" htmlFor="is_sold_out" style={{ color: danger }}>
                                                 🔴 Mark as Sold Out
                                             </label>
                                         </div>
@@ -1031,15 +1077,15 @@ const Investment = ({ theme }) => {
                                 <button
                                     type="button"
                                     onClick={closeModal}
-                                    style={{ ...styles.actionBtn, backgroundColor: currentTheme.border, color: currentTheme.text, padding: '10px 24px' }}
-                                    disabled={loading}
+                                    style={{ ...styles.actionBtn, flex: 'none', backgroundColor: currentTheme.border, color: currentTheme.text, padding: '10px 24px' }}
+                                    disabled={saving}
                                 >Cancel</button>
                                 <button
                                     type="submit"
-                                    style={{ ...styles.addBtn, padding: '10px 32px', ...(loading && styles.buttonDisabled) }}
-                                    disabled={loading}
+                                    style={{ ...styles.addBtn, padding: '10px 32px', ...(saving && styles.buttonDisabled) }}
+                                    disabled={saving}
                                 >
-                                    {loading ? (
+                                    {saving ? (
                                         <>
                                             <span className="spinner-border spinner-border-sm me-2" style={{ color: 'white' }}></span>
                                             {isEditing ? 'Updating...' : 'Saving...'}
@@ -1054,31 +1100,31 @@ const Investment = ({ theme }) => {
 
             {/* Delete Confirmation Modal */}
             {deleteConfirm && (
-                <div style={styles.modalOverlay} onClick={() => setDeleteConfirm(null)}>
+                <div style={styles.modalOverlay} onClick={() => !saving && setDeleteConfirm(null)}>
                     <div style={{ ...styles.modal, width: '400px' }} onClick={e => e.stopPropagation()}>
                         <div style={styles.modalHeader}>
                             <h5 style={{ margin: 0, fontWeight: '600' }}>Confirm Delete</h5>
-                            <button onClick={() => setDeleteConfirm(null)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>×</button>
+                            <button onClick={() => setDeleteConfirm(null)} disabled={saving} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: currentTheme.text }}>×</button>
                         </div>
                         <div style={styles.modalBody}>
                             <div style={{ textAlign: 'center' }}>
                                 <div style={{ fontSize: '48px', marginBottom: '16px' }}>⚠️</div>
                                 <p>Are you sure you want to delete <strong>{deleteConfirm.title}</strong>?</p>
-                                <p style={{ fontSize: '13px', color: currentTheme.textLight }}>This action cannot be undone.</p>
+                                <p style={{ fontSize: '13px', color: textLight }}>This action cannot be undone.</p>
                             </div>
                         </div>
                         <div style={styles.modalFooter}>
                             <button
                                 onClick={() => setDeleteConfirm(null)}
-                                style={{ ...styles.actionBtn, backgroundColor: currentTheme.border, color: currentTheme.text, padding: '10px 24px' }}
-                                disabled={loading}
+                                style={{ ...styles.actionBtn, flex: 'none', backgroundColor: currentTheme.border, color: currentTheme.text, padding: '10px 24px' }}
+                                disabled={saving}
                             >Cancel</button>
                             <button
                                 onClick={() => handleDelete(deleteConfirm.id)}
-                                style={{ backgroundColor: currentTheme.danger, color: 'white', padding: '10px 24px', border: 'none', borderRadius: '10px', ...(loading && styles.buttonDisabled) }}
-                                disabled={loading}
+                                style={{ backgroundColor: danger, color: 'white', padding: '10px 24px', border: 'none', borderRadius: '10px', ...(saving && styles.buttonDisabled) }}
+                                disabled={saving}
                             >
-                                {loading ? 'Deleting...' : 'Delete Permanently'}
+                                {saving ? 'Deleting...' : 'Delete Permanently'}
                             </button>
                         </div>
                     </div>

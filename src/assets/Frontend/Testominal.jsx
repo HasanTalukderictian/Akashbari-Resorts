@@ -16,9 +16,38 @@ const IMG_SIZE = 120; // ✅ ছবির size
 const BRAND = '#5e2e10';
 const ACCENT = '#6b9e3e';
 
+const BASE_URL = (import.meta.env.VITE_BASE_URL || 'https://app.akashbariresort.com/api').replace(/\/+$/, '');
+// .env না বদলে domain বের করা: .../api -> https://app.akashbariresort.com
+const STORAGE_BASE = BASE_URL.replace(/\/api$/, '');
+
+// backend "http:localhost/storage/..." পাঠায় (APP_URL ভুল) — তাই path থেকে সঠিক URL বানাই
+const pathToUrl = (path) => {
+  if (!path) return null;
+  const value = String(path).trim();
+  if (/^(blob:|data:)/i.test(value)) return value;
+  if (/^https?:\/\//i.test(value) && !/localhost|127\.0\.0\.1/i.test(value)) return value;
+  const clean = value
+    .replace(/^https?:\/*[^/]+/i, '') // ভুল/localhost domain বাদ
+    .replace(/^\/+/, '')
+    .replace(/^storage\//, '')
+    .split('?')[0];
+  return clean ? `${STORAGE_BASE}/storage/${clean}` : null;
+};
+
+const getVideoUrl = (v) => pathToUrl(v?.video_path || v?.video_url);
+const getTestimonialImage = (t) => pathToUrl(t?.image || t?.image_url);
+
+// placeholder (via.placeholder.com বন্ধ হয়ে গেছে, তাই inline SVG)
+const AVATAR_PLACEHOLDER =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#f6eee9"/><circle cx="60" cy="46" r="22" fill="#c9a891"/><path d="M20 110c4-24 20-36 40-36s36 12 40 36z" fill="#c9a891"/></svg>`
+  );
+
 // Prev/Next button (testimonial আর video দুই slider এই একই button ব্যবহার করে)
 const NavButton = ({ className, side, children }) => (
   <button
+    type="button"
     className={`${className} nav-round-btn position-absolute top-50 ${side === 'left' ? 'start-0' : 'end-0'} translate-middle-y rounded-circle border-0 d-flex align-items-center justify-content-center shadow-sm`}
     style={{
       width: '40px',
@@ -38,11 +67,10 @@ const Testominal = () => {
   const [testimonials, setTestimonials] = useState([]);
   const [videoReviews, setVideoReviews] = useState([]);
   const [playingId, setPlayingId] = useState(null);
+  const [brokenVideos, setBrokenVideos] = useState({});
 
   const videoRefs = useRef({});
   const videoSwiperRef = useRef(null);
-
-  const BASE_URL = import.meta.env.VITE_BASE_URL;
 
   // Text থেকে শুরু/শেষের " ' “ ” ‘ ’ সরিয়ে দেয়
   const cleanText = (text) => {
@@ -76,7 +104,10 @@ const Testominal = () => {
   const fetchVideoReviews = async () => {
     try {
       const res = await axios.get(`${BASE_URL}/public/video-reviews`);
-      setVideoReviews(res.data.data || []);
+      const list = (res.data.data || [])
+        .map((v) => ({ ...v, src: getVideoUrl(v) }))
+        .filter((v) => v.src);
+      setVideoReviews(list);
     } catch (error) {
       console.error('Video Review Fetch Error:', error);
       setVideoReviews([]);
@@ -94,7 +125,15 @@ const Testominal = () => {
     Object.entries(videoRefs.current).forEach(([key, el]) => {
       if (el && Number(key) !== id && !el.paused) el.pause();
     });
-    videoRefs.current[id]?.play();
+    const el = videoRefs.current[id];
+    if (!el) return;
+    const p = el.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch((err) => {
+        console.error('Video play error:', err);
+        setPlayingId((cur) => (cur === id ? null : cur));
+      });
+    }
   };
 
   const handlePlay = (id) => setPlayingId(id);
@@ -107,6 +146,13 @@ const Testominal = () => {
     if (playingId) swiper.autoplay.stop();
     else swiper.autoplay.start();
   }, [playingId]);
+
+  // slide বদলালে চলমান video থামবে
+  const pauseAll = () => {
+    Object.values(videoRefs.current).forEach((el) => {
+      if (el && !el.paused) el.pause();
+    });
+  };
 
   return (
     <section className="py-5" style={{ backgroundColor: '#FAF9F6' }}>
@@ -138,7 +184,7 @@ const Testominal = () => {
             modules={[Navigation, Pagination, Autoplay]}
             spaceBetween={30}
             slidesPerView={1}
-            loop={testimonials.length > 1}
+            loop={testimonials.length > 3}
             autoplay={{
               delay: 4000,
               disableOnInteraction: false,
@@ -185,15 +231,16 @@ const Testominal = () => {
                     {/* User Image */}
                     <div
                       className="position-absolute top-0 start-50 translate-middle border border-5 border-white rounded-circle shadow-sm overflow-hidden"
-                      style={{ width: `${IMG_SIZE}px`, height: `${IMG_SIZE}px` }}
+                      style={{ width: `${IMG_SIZE}px`, height: `${IMG_SIZE}px`, backgroundColor: '#f6eee9' }}
                     >
                       <img
-                        src={testimonial.image_url || 'https://via.placeholder.com/120'}
+                        src={getTestimonialImage(testimonial) || AVATAR_PLACEHOLDER}
                         alt={testimonial.name}
+                        loading="lazy"
                         className="w-100 h-100 object-fit-cover"
                         onError={(e) => {
                           e.currentTarget.onerror = null;
-                          e.currentTarget.src = 'https://via.placeholder.com/120';
+                          e.currentTarget.src = AVATAR_PLACEHOLDER;
                         }}
                       />
                     </div>
@@ -222,7 +269,7 @@ const Testominal = () => {
                             key={idx}
                             className="me-1"
                             style={{
-                              color: idx < testimonial.stars ? BRAND : '#DCDCDC',
+                              color: idx < Number(testimonial.stars || 0) ? BRAND : '#DCDCDC',
                               fontSize: '0.7rem'
                             }}
                           />
@@ -234,7 +281,7 @@ const Testominal = () => {
                         className="fst-italic text-muted mb-2"
                         style={{
                           fontSize: '0.90rem',
-                          lineHeight: '1',
+                          lineHeight: '1.4',
                           fontFamily: 'serif',
                           flex: '1 0 auto',
                           overflow: 'hidden',
@@ -307,6 +354,7 @@ const Testominal = () => {
               <Swiper
                 modules={[Navigation, Pagination, Autoplay]}
                 onSwiper={(swiper) => { videoSwiperRef.current = swiper; }}
+                onSlideChange={pauseAll}
                 spaceBetween={30}
                 slidesPerView={1}
                 rewind={videoReviews.length > 1} // loop না — loop দিলে video duplicate হয়
@@ -338,31 +386,47 @@ const Testominal = () => {
                     >
                       {/* Video */}
                       <div className="position-relative video-box">
-                        <video
-                          ref={(el) => { videoRefs.current[v.id] = el; }}
-                          src={`${v.video_url}#t=0.1`} // প্রথম frame thumbnail হিসেবে দেখাবে
-                          preload="metadata"
-                          playsInline
-                          controls={playingId === v.id}
-                          onPlay={() => handlePlay(v.id)}
-                          onPause={() => handleStop(v.id)}
-                          onEnded={() => handleStop(v.id)}
-                          className="w-100 h-100"
-                          style={{ objectFit: 'contain', backgroundColor: '#000' }}
-                        />
+                        {brokenVideos[v.id] ? (
+                          <div className="video-error">
+                            <span>Video can't be played here</span>
+                            <a href={v.src} target="_blank" rel="noopener noreferrer">Watch video</a>
+                          </div>
+                        ) : (
+                          <>
+                            <video
+                              ref={(el) => { videoRefs.current[v.id] = el; }}
+                              preload="metadata"
+                              playsInline
+                              controls={playingId === v.id}
+                              onPlay={() => handlePlay(v.id)}
+                              onPause={() => handleStop(v.id)}
+                              onEnded={() => handleStop(v.id)}
+                              onError={() => setBrokenVideos((b) => ({ ...b, [v.id]: true }))}
+                              className="w-100 h-100"
+                              style={{ objectFit: 'contain', backgroundColor: '#000', display: 'block' }}
+                            >
+                              {/* #t=0.1 → প্রথম frame thumbnail হিসেবে দেখাবে */}
+                              <source
+                                src={`${v.src}#t=0.1`}
+                                type={v.mime_type || 'video/mp4'}
+                                onError={() => setBrokenVideos((b) => ({ ...b, [v.id]: true }))}
+                              />
+                            </video>
 
-                        {/* Play overlay */}
-                        {playingId !== v.id && (
-                          <button
-                            type="button"
-                            className="video-overlay border-0"
-                            onClick={() => playVideo(v.id)}
-                            aria-label={`Play ${v.title || 'video review'}`}
-                          >
-                            <span className="play-circle">
-                              <FaPlay size={22} style={{ marginLeft: 4 }} />
-                            </span>
-                          </button>
+                            {/* Play overlay */}
+                            {playingId !== v.id && (
+                              <button
+                                type="button"
+                                className="video-overlay border-0"
+                                onClick={() => playVideo(v.id)}
+                                aria-label={`Play ${v.title || 'video review'}`}
+                              >
+                                <span className="play-circle">
+                                  <FaPlay size={22} style={{ marginLeft: 4 }} />
+                                </span>
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
 
@@ -482,6 +546,29 @@ const Testominal = () => {
         .video-overlay:hover .play-circle {
           transform: scale(1.1);
           background: ${ACCENT};
+        }
+
+        .video-error {
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          color: #f6eee9;
+          font-family: serif;
+          text-align: center;
+          padding: 16px;
+          background: linear-gradient(160deg, #3d1f0a, ${BRAND});
+        }
+
+        .video-error a {
+          color: #fff;
+          background: rgba(255,255,255,0.15);
+          padding: 6px 16px;
+          border-radius: 20px;
+          text-decoration: none;
+          font-size: 0.85rem;
         }
 
         /* Responsive adjustments */

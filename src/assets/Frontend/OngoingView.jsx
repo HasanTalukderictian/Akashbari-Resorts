@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 const brandColor = '#5e2e10';
-const API_URL = 'https://backend.akashbariresort.com/api/peoject-view';
+const API_URL = 'https://app.akashbariresort.com/api/peoject-view';
 
 // প্রতিটা ছবি একটা frame এর ভেতরে: border, radius, overlay সব frame এ
 const ImageFrame = ({ src, alt, className = '' }) => (

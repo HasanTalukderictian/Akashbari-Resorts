@@ -193,7 +193,7 @@ const Welcome = ({ scrollToInvestment }) => {  // Added prop for scrolling
                     fontFamily: 'sans-serif'
                   }}
                 >
-                  CALL NOW: +8801701294455
+                  CALL NOW: 09644661900
                 </span>
               </div>
             </div>

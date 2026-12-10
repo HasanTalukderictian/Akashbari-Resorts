@@ -66,7 +66,7 @@ const Contact = () => {
         {
             id: 1,
             title: "Call Us",
-            detail: "+880 1701 294455",
+            detail: "09644661900",
             icon: "bi bi-telephone",
             action: "tel:+8801701294455"
         },
